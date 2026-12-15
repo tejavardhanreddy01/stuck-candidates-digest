@@ -8,6 +8,7 @@ Nothing is ever emailed: the tool only writes plain-text drafts.
 """
 import argparse
 import csv
+import io
 import re
 import sys
 import zipfile
@@ -60,8 +61,20 @@ def norm_header(h):
 
 
 def read_csv(path):
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        return [row for row in csv.reader(f)]
+    """Rows of a .csv. Accepts UTF-8, UTF-16 and Windows-1252 (what Excel on Windows often saves)."""
+    data = Path(path).read_bytes()
+    try:
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            text = data.decode("utf-16")
+        else:
+            try:
+                text = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = data.decode("cp1252")
+        return list(csv.reader(io.StringIO(text, newline="")))
+    except (UnicodeDecodeError, csv.Error):
+        raise UserError("I couldn't read this file as a .csv. It may be damaged or not a spreadsheet at all. "
+                        "Try opening it in Excel and saving it again as .csv or .xlsx.")
 
 
 XLSX_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
@@ -128,7 +141,10 @@ def read_xlsx(path):
                 else:
                     num = float(v.text)
                     if int(c.get("s", 0)) in date_styles:
-                        val = date(1899, 12, 30) + timedelta(days=int(num))
+                        try:
+                            val = date(1899, 12, 30) + timedelta(days=int(num))
+                        except (OverflowError, ValueError):
+                            val = v.text  # not a real calendar date; it is flagged later
                     else:
                         val = int(num) if num == int(num) else num
                 cells[col_index(c.get("r"))] = val
@@ -141,16 +157,26 @@ def load_rows(path):
     if not p.is_file():
         raise UserError(f"I can't find the file {path}.")
     ext = p.suffix.lower()
-    if ext == ".csv":
-        return read_csv(p)
-    if ext == ".xlsx":
-        return read_xlsx(p)
-    raise UserError("This tool reads .csv or .xlsx files. Please export from Discovered in one of those formats.")
+    if ext not in (".csv", ".xlsx"):
+        raise UserError("This tool reads .csv or .xlsx files. Please export from Discovered in one of those formats "
+                        "(an old .xls file can be opened in Excel and saved as .xlsx).")
+    try:
+        return read_csv(p) if ext == ".csv" else read_xlsx(p)
+    except UserError:
+        raise
+    except OSError as err:
+        raise UserError(f"I couldn't open {p.name}. If it is open in another program, close it and try again. "
+                        f"({err.strerror or err})")
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, StopIteration, ValueError, IndexError, AttributeError, TypeError):
+        raise UserError("This doesn't look like a working Excel (.xlsx) file. It may be damaged, password-protected, "
+                        "or a different kind of file that was renamed. Try opening it in Excel and saving it again "
+                        "as .xlsx or .csv.")
 
 
 # ---------------------------------------------------------------- cleaning values
 
-DATE_FORMATS = ["%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%m/%d/%Y"]  # slash dates are US month/day
+# slash dates are US month/day; a time of day after the date is ignored
+DATE_FORMATS = ["%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%m/%d/%Y", "%Y-%m-%d %H:%M:%S", "%m/%d/%y"]
 
 
 def parse_date(v):
@@ -182,14 +208,20 @@ def build_records(raw_rows):
     missing = [h for h in REQUIRED if norm_header(h) not in names]
     if missing:
         pretty = ", ".join(missing)
+        filled = [c for c in raw_rows[header_pos] if str(c).strip()]
+        if len(filled) == 1 and re.search(r"[;\t]", str(filled[0])):
+            raise UserError("The file looks like it is separated by semicolons or tabs instead of commas, so I can't "
+                            "find the columns. In Excel, use Save As and choose \"CSV (Comma delimited)\", or send the "
+                            ".xlsx file instead.")
         raise UserError(f"The file is missing these columns: {pretty}. "
                         "Please re-export from Discovered with all columns and try again.")
     idx = {norm_header(h): names.index(norm_header(h)) for h in REQUIRED}
 
-    records = []
+    records, blank = [], 0
     for n, r in enumerate(raw_rows[header_pos + 1:], start=header_pos + 2):
         if not any(str(c).strip() for c in r):
-            continue  # a completely blank line is not an application
+            blank += 1  # a completely blank line is not an application, but it is counted in the reconciliation line
+            continue
 
         def get(h):
             i = idx[norm_header(h)]
@@ -211,7 +243,10 @@ def build_records(raw_rows):
             "date_problem": problem,
             "score": clean_score(get("assessment score")),
         })
-    return records
+    if not records:
+        raise UserError("The file has the column headings but no applicants under them, so there is nothing to scan. "
+                        "Please check you exported the right week from Discovered.")
+    return records, blank
 
 
 # ---------------------------------------------------------------- classification
@@ -226,7 +261,10 @@ def exact_key(r):
 
 
 def person_job_key(r):
-    return (fold(r["email"]) or fold(r["name"]), fold(r["job"]))
+    who_ = fold(r["email"]) or fold(r["name"])
+    if not who_:
+        return ("no name or email, row", r["row"])  # nothing identifies this person, so never merge it with another row
+    return (who_, fold(r["job"]))
 
 
 def make_entries(records, as_of):
@@ -244,6 +282,7 @@ def make_entries(records, as_of):
         group_entries = []
         for dup_rows in distinct.values():
             e = dict(dup_rows[0])
+            e["row_manager"] = e["manager"]  # what this row itself says, kept for the conflict display
             e["rows"] = [x["row"] for x in dup_rows]
             e["flags"] = []
             e["conflict"] = group_no if conflict else None
@@ -257,7 +296,10 @@ def make_entries(records, as_of):
                 e["manager"] = owner
         entries.extend(group_entries)
 
+    spelling = {}  # "Dana Wu", "dana wu" and "DANA  WU" are one manager: use the first spelling seen
     for e in entries:
+        if e["manager"]:
+            e["manager"] = spelling.setdefault(fold(e["manager"]), e["manager"])
         add_flags(e, as_of)
     return entries
 
@@ -274,8 +316,13 @@ def add_flags(e, as_of):
         f.append(f"The status date \"{e['date_raw']}\" could not be read. Please confirm the date.")
     elif e["age"] is not None and e["age"] < 0:
         f.append(f"The status date ({e['date']:%Y-%m-%d}) is after the scan date. Please confirm the date.")
-    if st is None:
+    if st is None and not e["status_raw"]:
+        f.append("No status in the file. Please confirm where they are.")
+    elif st is None:
         f.append(f"Status \"{e['status_raw']}\" is not one this tool knows. Please confirm where they are.")
+    if not e["name"] and not e["email"]:
+        f.append(f"No name or email on this row (row {e['rows'][0]} of the file), so we can't tell who this is. "
+                 "Please check the original export.")
     if e["score"] and st == "New candidate":
         f.append(f"Marked New candidate but has a score of {e['score']}. Either the score is a mistake or the "
                  "status was never updated. Please confirm the status.")
@@ -375,7 +422,7 @@ def attention_lines(items):
             out.append(email_line(next((m["email"] for m in group if m["email"]), "")))
             out.append("    Why: " + e["flags"][0])
             for m in group:
-                out.append(f"      - row {', '.join(map(str, m['rows']))}: manager {m['manager'] or '(blank)'}; "
+                out.append(f"      - row {', '.join(map(str, m['rows']))}: manager {m['row_manager'] or '(blank)'}; "
                            f"status {m['status_raw'] or '(blank)'}; "
                            f"status date {m['date'].strftime('%Y-%m-%d') if m['date'] else m['date_raw'] or '(blank)'}; "
                            f"score {m['score'] or '(blank)'}")
@@ -506,7 +553,7 @@ def slug(name):
 
 def run(path, as_of, out_dir):
     raw = load_rows(path)
-    records = build_records(raw)
+    records, blank = build_records(raw)
     entries = make_entries(records, as_of)
 
     valid_dates = [e["date"] for e in entries if e["date"] and e["date"] <= as_of]
@@ -526,37 +573,57 @@ def run(path, as_of, out_dir):
         for k, v in bs.items():
             total[k] += v
     n_apps = sum(len(v) for v in total.values())
-    folded = len(records) - n_apps
-    if n_apps + folded != len(records) or n_apps != len(entries):
-        raise RuntimeError("Reconciliation failed: counts do not add up. Nothing was written.")
+    # Count the duplicates from the entries themselves (not by subtraction), and check that every row of the file
+    # sits in exactly one application. If anything is lost or double-counted, stop before writing a single draft.
+    folded = sum(len(e["rows"]) - 1 for e in entries)
+    placed = sorted(n for bucket in total.values() for e in bucket for n in e["rows"])
+    if (n_apps != len(entries) or n_apps + folded != len(records)
+            or placed != sorted(r["row"] for r in records)):
+        raise RuntimeError("the counts did not add up (every row in the file must end up in exactly one place)")
     overall = (f"Reconciliation (whole file): {plural(len(records), 'row')} read = {plural(n_apps, 'application')} "
                f"+ {plural(folded, 'duplicate row')} folded into another entry. " + count_line("applications", total)[len("Reconciliation (applications): "):])
+    if blank:
+        overall += f" {plural(blank, 'blank line')} ignored (not applications)."
 
+    def with_overall(text):
+        return text.replace("\n" + INTERNAL + "\n\n", "\n" + INTERNAL + "\n\n" + overall + "\n", 1)
+
+    # build every draft in memory first, so a problem never leaves half a set of drafts behind
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written = []
+    drafts = []
+    used = {"unassigned", "midweek-followup"}  # file names already taken, so two managers never share a file
     order = sorted(by_mgr, key=lambda m: (m == "", fold(m)))
     for m in order:
-        label = m or "Unassigned"
-        recon = count_line(label, by_mgr[m])
-        text = manager_draft(m, by_mgr[m], as_of, stale, recon)
+        text = manager_draft(m, by_mgr[m], as_of, stale, count_line(m or "Unassigned", by_mgr[m]))
         if m == "":
-            text = text.replace("\n" + INTERNAL + "\n\n", "\n" + INTERNAL + "\n\n" + overall + "\n", 1)
-        f = out_dir / ("draft-unassigned.txt" if m == "" else f"draft-{slug(m)}.txt")
-        f.write_text(text, encoding="utf-8")
-        written.append(f)
-    mid = out_dir / "draft-midweek-followup.txt"
-    mid.write_text(midweek_draft(by_mgr, as_of, stale), encoding="utf-8")
-    written.append(mid)
-
+            drafts.append((out_dir / "draft-unassigned.txt", with_overall(text)))
+            continue
+        base, name, n = slug(m), slug(m), 2
+        while name in used:
+            name, n = f"{base}-{n}", n + 1
+        used.add(name)
+        drafts.append((out_dir / f"draft-{name}.txt", text))
+    drafts.append((out_dir / "draft-midweek-followup.txt", midweek_draft(by_mgr, as_of, stale)))
     # the Unassigned draft is always written, even if empty, so the office manager sees it ran
     if "" not in by_mgr:
-        f = out_dir / "draft-unassigned.txt"
         empty = {k: [] for k in total}
-        f.write_text(manager_draft("", empty, as_of, stale, count_line("Unassigned", empty)).replace(
-            "\n" + INTERNAL + "\n\n", "\n" + INTERNAL + "\n\n" + overall + "\n", 1), encoding="utf-8")
-        written.append(f)
-    return written, overall, stale
+        drafts.append((out_dir / "draft-unassigned.txt", with_overall(
+            manager_draft("", empty, as_of, stale, count_line("Unassigned", empty)))))
+
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for f, text in drafts:
+            f.write_text(text, encoding="utf-8")
+        # Only now that every new draft is safely written: remove drafts left over from an earlier run (for example a
+        # manager who is not in this week's file), so nobody sends last week's list by mistake. Only draft-*.txt files.
+        fresh = {f.name for f, _ in drafts}
+        for old in out_dir.glob("draft-*.txt"):
+            if old.is_file() and old.name not in fresh:
+                old.unlink()
+    except OSError as err:
+        raise UserError(f"I couldn't save the drafts into the folder {out_dir}. Check that the name is a folder, "
+                        f"not a file, and that you are allowed to save there. ({err.strerror or err})")
+    return [f for f, _ in drafts], overall, stale
 
 
 def main(argv=None):
@@ -574,6 +641,10 @@ def main(argv=None):
         written, overall, stale = run(a.file, as_of, a.out)
     except UserError as err:
         print(f"Error: {err}", file=sys.stderr)
+        return 1
+    except Exception as err:  # last safety net: never show the office manager a stack trace
+        print("Error: Something unexpected went wrong, so no drafts were finished and nothing was emailed. "
+              f"Please send this line to whoever set up the tool: {type(err).__name__}: {err}", file=sys.stderr)
         return 1
     print("Drafts written (nothing was emailed):")
     for f in written:

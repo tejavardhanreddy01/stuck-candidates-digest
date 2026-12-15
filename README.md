@@ -20,3 +20,11 @@ The last line it prints is the reconciliation: every row in the file is accounte
 
 - Dates written with slashes in a `.csv` (like 11/30/2026) are read as month/day/year (US).
 - Rules and thresholds are in `DEFINITION.md` and `DECISIONS.md`.
+
+## Check the tool still works
+
+```
+python3 -m unittest discover -s tests -v
+```
+
+Runs the tool against messy files (blank fields, mixed dates, duplicates, scrambled columns, empty or broken files, 10,000+ rows) and against the sample. Takes about 10 seconds. The last line should say `OK`.
