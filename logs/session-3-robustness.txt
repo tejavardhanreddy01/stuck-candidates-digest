@@ -1,0 +1,273 @@
+
+❯ Context: rules are in DEFINITION.md and DECISIONS.md. Tool already works on
+  the sample. Sample counts must not change: 14 stuck, 3 confirm outcome, 20
+  needs attention, 5 not yet, 4 rejected.
+
+  Goal: harden the tool against messy files and prove it with tests.
+
+  Messy cases to cover:
+
+  blank manager, blank date, blank email, blank name
+  mixed date formats in CSV, unparseable date, future date
+  exact duplicates, conflicting rows, same person different jobs
+  columns in different order, extra column, missing required column
+  unknown status
+  empty file, file with only headers
+  10,000+ rows
+
+  Constraints:
+
+  never crash with a stack trace the office manager cannot understand
+  never silently drop a row
+  reconciliation must add up on every test file
+  plain-English error messages
+
+  Out of scope: new features, changing thresholds or rules.
+
+  Show me: test files or test script saved in the repo, test output with pass
+  and fail counts, sample counts unchanged. Then stop. Do not commit, I will
+  check and commit myself.
+
+⏺ I'll start by looking at the repo and the rules.
+
+  Read 3 files, ran 4 shell commands · 2 failed (ctrl+o to expand)
+
+⏺ Baseline checks passed (14/3/20/5/4 across 47 rows). With no pytest or
+  openpyxl available and the README promising nothing to install, I'll write the
+  tests using stdlib unittest and a small hand-built .xlsx writer, running them
+  against the unchanged tool first. · summary
+
+⏺ Write(tests/test_messy_files.py)
+  ⎿  Wrote 847 lines to tests/test_messy_files.py
+       1 """Messy-file tests for stuck_digest.py.
+       2
+       3 Run from the project folder:   python3 -m unittest discover -s t
+         ests -v
+       4 Needs nothing but Python (no pytest, no openpyxl).
+       5
+       6 Every test runs the real command line, the way the office manage
+         r would, and checks:
+       7   * it never prints a Python traceback,
+       8   * a problem file stops with a plain "Error: ..." message and w
+     … +840 lines (~40 KB) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 83 tests, 21 failing against the unchanged tool. That's useful information,
+  but I need to check each failure is a real tool weakness and not a mistake in
+  my test. Here are the details.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Of the 21 failures, only one is a test mistake; the rest are real tool
+  weaknesses, including silent candidate loss from managers whose names differ
+  only in case or punctuation, which I'm now fixing starting with the readers.
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Next, build_records: the blank-line count, the header-only stop, and the
+  semicolon hint.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ I'm adding independent reconciliation to run(), building all drafts in memory
+  before writing so failures leave nothing half-written, and unique file names
+  per manager; I'm adding a catch-all to main() next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Down to 2 failures. I'll look at them.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Both failures were my test miscounting, since manager_drafts includes the
+  always-written Unassigned draft; the tool produced dana-wu, dana-wu-2 and
+  dana-wu-3 correctly. I'm updating the expectations next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The sample's drafts are byte-identical to the pre-change run. One failure
+  left.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Another test mistake. all_text also includes the midweek draft, which
+  legitimately repeats hiring-team items. I'll count only the manager drafts.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 83 pass. 10,000 rows in 0.2 s seems fast, so I'll check it by hand instead
+  of trusting the timer. I'll also read a few of the plain-English messages the
+  way the office manager would see them.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The 10,284-row run is real and it reconciles. Last, a short README line on how
+  to run the tests, then a final check that nothing is committed.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The tool now handles every messy case you listed, and all 83 tests pass.
+  Nothing is committed.
+
+  Test results
+
+  Run them with python3 -m unittest discover -s tests -v. They need nothing
+  installed, since the README says "nothing to install" and neither pytest nor
+  openpyxl is here. The tests are in tests/test_messy_files.py, and I added a
+  short "how to run" section to README.md.
+
+  ┌─────────────────────────────────┬────────┬────────┐
+  │               Run               │ Passed │ Failed │
+  ├─────────────────────────────────┼────────┼────────┤
+  │ Against the tool as you left it │ 62     │ 21     │
+  ├─────────────────────────────────┼────────┼────────┤
+  │ After the fixes                 │ 83     │ 0      │
+  └─────────────────────────────────┴────────┴────────┘
+
+  Every test runs the real command line. Each one checks that no Python
+  traceback appears and that the reconciliation adds up. That means rows in the
+  file equal rows read plus blank lines, rows read equal applications plus
+  folded duplicates, and the five buckets sum to the applications. The
+  per-manager drafts must also sum to the whole-file line. Problem files must
+  stop with a one-line Error: … message and leave no drafts behind.
+
+  Sample counts unchanged
+
+  The sample gives 47 rows, 46 applications and 1 duplicate folded: 14 stuck, 3
+  confirm outcome, 20 needs attention, 5 not yet, 4 rejected. I also compared
+  all four drafts from before and after my changes, and they are byte-for-byte
+  identical. The .csv version of the sample gives the same counts. A copy with
+  the columns scrambled and extra columns added gives identical drafts.
+
+  What the failing run found
+
+  Fixes are in stuck_digest.py.
+
+  - Candidates silently missing from drafts. "Dana Wu", "dana wu" and "Dana-Wu"
+    all wrote to the same file, and the last one overwrote the others. The
+    reconciliation line still counted them. Case and spacing differences now
+    mean one manager, and any remaining name clash gets -2, -3 on the file name.
+  - Reconciliation could never fail. The duplicate count was calculated as rows
+    minus applications, so the sum was true by construction. It now counts from
+    the entries and checks that every row of the file is in exactly one place.
+    If it ever fails, the run stops before writing any draft.
+  - Conflicting rows across two managers. Both rows lost the manager name they
+    came with. They now show it.
+  - Tracebacks. These came from a corrupt, empty, renamed or password-protected
+    .xlsx, a Windows-style or UTF-16 .csv, an out-of-range date in .xlsx, and an
+    output path that is a file. All of these now give a plain message.
+    Windows-style .csv files with accents ("José") now read correctly. There is
+    also a last-resort catch-all for anything unexpected.
+  - Drafts are built in memory first. A failure can no longer leave half a set
+    of drafts on disk.
+
+  Judgment calls to check before you commit
+
+  These go slightly beyond pure crash-proofing, so you may want to look at them.
+
+  1. A file with headers and no applicants now stops with "no applicants under
+     the headings". Before, it wrote empty "Nothing here" drafts, which could
+     read as "all clear".
+  2. A row with no name and no email is no longer merged with others. Before,
+     two such rows for the same job were treated as one person or as
+     "conflicting". Each is now its own application with a "no name or email"
+     flag. This is a new flag, though it doesn't change any rule or threshold.
+  3. Blank lines are counted. The whole-file line adds "N blank lines ignored"
+     only when there are any, so the sample line doesn't change.
+  4. Small wording additions. A blank status now reads "No status in the file".
+     A semicolon- or tab-separated .csv gets a "save as CSV (Comma delimited)"
+     hint.
+
+  Two things I noticed but left alone
+
+  - Old drafts stay in the output folder. If a manager is in last week's run but
+    not this week's, their old draft stays and could be sent by mistake.
+  - Date formats. Dates like 2026-11-30 00:00:00 and 11/30/26 are flagged for
+    the manager, not parsed. That is safe, but accepting them would be a rule
+    change, so I didn't.
+
+  At 10,284 rows, a .csv takes about 0.2 s and an .xlsx about 0.3 s.
+
+❯ 1. Old drafts problem: If a manager was in last week's run but not this
+  week's, their old draft file stays in the output folder and can be sent by
+  mistake.
+     Fix: on a successful run, first delete old draft-*.txt files in the output
+  folder, only that pattern, nothing else. Then write new drafts. If the run
+  fails, do not delete anything.
+  2. Date formats: Accept these two formats also:
+     2026-11-30 00:00:00
+     11/30/26
+     Do not flag them. They are common export formats.
+  3. Tests: Add tests for both fixes. Run all tests again. Sample counts must
+  stay same. 14 stuck, 3 confirm outcome, 20 needs attention, 5 not yet, 4
+  rejected.
+
+  Show me test results, then stop. Do not commit, I will check and commit
+  myself.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 95 pass. Next I'll check that the sample is unchanged, and that the new
+  tests really fail without the fixes (checked on a scratch copy, not your
+  repo).
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Both fixes are in, and all 95 tests pass (83 before, 12 new, 0 failing).
+
+  Test results
+
+  Ran 95 tests in 6.7s
+  OK
+  The sample is unchanged: 47 rows, 46 applications, 14 stuck, 3 confirm
+  outcome, 20 needs attention, 5 not yet, 4 rejected. The four sample drafts are
+  byte-for-byte identical to the very first baseline from before any of my
+  changes.
+
+  I also checked that the new tests can fail. I reverted both fixes in a scratch
+  copy, and 6 of the new tests failed, so they catch the problems they were
+  written for. The other new tests check what must not change, such as nothing
+  being deleted when a run fails. Those pass either way, as they should.
+
+  1. Old drafts
+
+  In stuck_digest.py, after all new drafts are saved, any other draft-*.txt file
+  in the output folder is deleted.
+
+  - When it deletes. I delete after writing, not before, so you never see an
+    emptied folder if the run fails partway. On a good run the result is the
+    same as deleting first.
+  - No deletion on a failed run. This covers an empty or bad file, missing
+    columns, no applicants, a reconciliation failure, and a save error. Each of
+    these has a test where last week's draft is still there afterwards.
+  - What is never touched. Only regular files matching draft-*.txt in that one
+    folder are deleted. Tests confirm these survive: notes.txt, draft.txt,
+    draft-old.csv, my-draft-x.txt, draft-mike-torres.txt.bak, files in
+    subfolders, and a folder named draft-folder.txt.
+  - Other new tests. A manager who is gone has their draft removed. Re-running
+    the same file gives the same folder. A manager who returns next week gets a
+    fresh draft with none of the old content.
+
+  One thing to be aware of: on Windows, file matching ignores case, so a file
+  called DRAFT-X.TXT would also be removed there. On Mac it is left alone.
+
+  2. Date formats
+
+  2026-11-30 00:00:00 and 11/30/26 are now read and not flagged.
+
+  - Time of day. It is ignored, so 2026-11-25 23:59:59 counts as 25 November.
+  - Two-digit years. They are read as 20xx. 11/30/26 is 30 November 2026, in the
+    same US month/day order as 11/30/2026.
+  - Where they apply. Both work in .csv files and in text cells inside .xlsx
+    files.
+  - Still flagged. Anything else, such as 2026-11-30T00:00:00 and 13/30/26, is
+    still flagged for the manager. I moved those two into the existing
+    "unparseable" test.
+
+  Your README and footer line about slash dates being read as month/day/year
+  still holds, so I didn't change either.
+
+  The changes are in stuck_digest.py, README.md (from last round) and tests/. I
+  have not committed anything.
