@@ -1,0 +1,70 @@
+To: Office manager
+Subject: Applications with no hiring manager, please help find the owner
+
+Hi,
+
+These applications have no hiring manager in the export. Could you find out who owns each job (for example Electrician) and pass the details on? Everything below is waiting on that.
+
+1. Waiting on the hiring team (please look first, aim for within 48 hours)
+--------------------------------------------------------------------------
+* Hana Smith - Electrician
+    Email: hana.smith@example.com
+    Why: Assessment Completed for 9 days (since 2026-11-21), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+* Eli Garcia - Electrician
+    Email: eli.garcia@example.com
+    Why: Assessment Completed for 8 days (since 2026-11-22), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+
+2. Waiting on the candidate (a gentle nudge helps)
+--------------------------------------------------
+Nothing here.
+
+3. Interviews to confirm (scheduled a week or more ago)
+-------------------------------------------------------
+* Lena Lee - Electrician
+    Email: lena.lee@example.com
+    Why: Interview Scheduled for 10 days (since 2026-11-20). The file has no interview date, so it may have happened with no outcome recorded.
+    Next: Confirm the interview outcome and update the status.
+
+4. Needs your decision (something in the data doesn't add up, longest waiting first)
+------------------------------------------------------------------------------------
+* Hana Nguyen - Electrician (row 32)
+    Email: hana.nguyen@example.com
+    Why: Marked New candidate but has a score of 85. Either the score is a mistake or the status was never updated. Please confirm the status.
+    Status: New candidate since 2026-11-15 (15 days)
+* Ben Kim - Electrician (row 22)
+    Email: ben.kim@example.com
+    Why: Marked New candidate but has a score of 64. Either the score is a mistake or the status was never updated. Please confirm the status.
+    Status: New candidate since 2026-11-18 (12 days)
+* Ana Smith - Electrician (row 40)
+    Email: ana.smith@example.com
+    Why: Marked Send Assessment but has a score of 72. The status may not have been moved to Assessment Completed. Please confirm the status.
+    Status: Send Assessment since 2026-11-26 (4 days)
+* Pia Lee - Electrician (row 35)
+    Email: pia.lee@example.com
+    Why: Assessment Completed with no score. Please confirm the score, review is waiting on it.
+    Status: Assessment Completed since 2026-11-30 (0 days)
+* Eli Kim - Electrician (row 45)
+    Email: eli.kim@example.com
+    Why: No status date, so we can't tell how long this has been waiting. Please confirm where they are.
+
+Thank you!
+
+--- internal check, do not send below this line ---
+
+Reconciliation (whole file): 47 rows read = 46 applications + 1 duplicate row folded into another entry. 46 applications = 14 stuck + 3 confirm outcome + 20 needs attention + 5 not yet stuck + 4 rejected.
+Reconciliation (Unassigned): 10 applications = 2 stuck + 1 confirm outcome + 5 needs attention + 2 not yet stuck + 0 rejected.
+
+Who each status is waiting on:
+  Assessment Completed: Hiring team (stuck at 2+ days)
+  Send Assessment: Hiring team (stuck at 2+ days)
+  New candidate: Hiring team (stuck at 3+ days)
+  Interview Requested: Candidate (stuck at 7+ days)
+  Offer Sent: Candidate (reminder at 7+ days, decide at 14+ days)
+  Interview Scheduled: Hiring manager (to confirm the outcome, no stuck label, listed at 7+ days)
+  Rejected: Excluded (never listed)
+
+Ages are calendar days (weekends included) from each candidate's own status date to 2026-11-30.
+Dates written with slashes in a .csv are read as month/day/year (US).
+Score never decides whether someone is stuck. Rejected candidates are never listed.

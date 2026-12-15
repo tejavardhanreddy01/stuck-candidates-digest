@@ -1,0 +1,51 @@
+To: Dana Wu
+Subject: Quick midweek check-in (2026-12-02)
+
+Hi Dana,
+
+A friendly note from Monday's scan, ignore if already handled. These are still waiting on a first look or a reply:
+
+* Omar Patel - Office Assistant: Assessment Completed, 13 days as of 2026-12-02.
+    Email: omar.patel@example.com
+    Next: Review the assessment and reply to the candidate.
+* Tara Lee - Office Assistant: Send Assessment, 13 days as of 2026-12-02.
+    Email: tara.lee@example.com
+    Next: Send the assessment to the candidate.
+* Ivan Santos - Office Assistant: Assessment Completed, 6 days as of 2026-12-02.
+    Email: ivan.santos@example.com
+    Next: Review the assessment and reply to the candidate.
+* Lena Smith - Customer Service Rep: Assessment Completed, 5 days as of 2026-12-02.
+    Email: lena.smith@example.com
+    Next: Review the assessment and reply to the candidate.
+* Carla Patel - Office Assistant: Assessment Completed, 4 days as of 2026-12-02.
+    Email: carla.patel@example.com
+    Next: Review the assessment and reply to the candidate.
+
+Thank you!
+
+------------------------------------------------------------
+
+To: Mike Torres
+Subject: Quick midweek check-in (2026-12-02)
+
+Hi Mike,
+
+A friendly note from Monday's scan, ignore if already handled. These are still waiting on a first look or a reply:
+
+* Hana Lee - HVAC Technician: Send Assessment, 20 days as of 2026-12-02.
+    Email: hana.lee@example.com
+    Next: Send the assessment to the candidate.
+* Hana Lopez - HVAC Technician: Send Assessment, 7 days as of 2026-12-02.
+    Email: hana.lopez@example.com
+    Next: Send the assessment to the candidate.
+* Pia Kim - Plumber: Assessment Completed, 4 days as of 2026-12-02.
+    Email: pia.kim@example.com
+    Next: Review the assessment and reply to the candidate.
+
+Thank you!
+
+--- internal check, do not send below this line ---
+
+Midweek follow-ups from the 2026-11-30 scan (no rescan). Each message above is separate, one per hiring manager.
+Ages are counted to 2026-12-02 (scan date plus 2 days).
+8 applications listed: hiring-team items already past their threshold, plus those crossing it by 2026-12-02. Unassigned applications are on the Unassigned list instead.

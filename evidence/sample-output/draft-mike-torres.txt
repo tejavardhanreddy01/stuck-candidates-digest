@@ -1,0 +1,81 @@
+To: Mike Torres
+Subject: Candidates waiting on you this week (2026-11-30)
+
+Hi Mike,
+
+Here is your list from the scan on 2026-11-30. When you have a moment, these are the candidates that could use a look.
+
+1. Waiting on the hiring team (please look first, aim for within 48 hours)
+--------------------------------------------------------------------------
+* Hana Lee - HVAC Technician
+    Email: hana.lee@example.com
+    Why: Send Assessment for 18 days (since 2026-11-12), waiting on the hiring team.
+    Next: Send the assessment to the candidate.
+    Note: appeared 2 times in the file (rows 5, 47).
+* Hana Lopez - HVAC Technician
+    Email: hana.lopez@example.com
+    Why: Send Assessment for 5 days (since 2026-11-25), waiting on the hiring team.
+    Next: Send the assessment to the candidate.
+* Pia Kim - Plumber
+    Email: pia.kim@example.com
+    Why: Assessment Completed for 2 days (since 2026-11-28), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+
+2. Waiting on the candidate (a gentle nudge helps)
+--------------------------------------------------
+* Lena Lee - Plumber
+    Email: lena.lee@example.com
+    Why: Interview Requested for 15 days (since 2026-11-15), waiting on the candidate.
+    Next: Nudge the candidate to move forward.
+    Suggested reminder to the candidate: Hi Lena, just checking in. We'd still love to talk with you about the Plumber role. Could you book a time for your interview when you get a chance?
+
+3. Interviews to confirm (scheduled a week or more ago)
+-------------------------------------------------------
+Nothing here.
+
+4. Needs your decision (something in the data doesn't add up, longest waiting first)
+------------------------------------------------------------------------------------
+* Kai Brown - Plumber (row 13)
+    Email: kai.brown@example.com
+    Why: No assessment score on record. Please confirm assessment was done or not required for this job.
+    Status: Interview Requested since 2026-11-11 (19 days)
+* Rosa Lopez - HVAC Technician (row 7)
+    Email: rosa.lopez@example.com
+    Why: Assessment Completed with no score. Please confirm the score, review is waiting on it.
+    Status: Assessment Completed since 2026-11-12 (18 days)
+* Rosa Lopez - Plumber: conflicting rows
+    Email: rosa.lopez@example.com
+    Why: Conflicting rows for the same candidate and job. Both are shown, neither is picked. Please tell us which one is right.
+      - row 6: manager Mike Torres; status Interview Scheduled; status date 2026-11-17; score 85
+      - row 48: manager Mike Torres; status New candidate; status date 2026-11-28; score (blank)
+* Tara Reyes - HVAC Technician: conflicting rows
+    Email: tara.reyes@example.com
+    Why: Conflicting rows for the same candidate and job. Both are shown, neither is picked. Please tell us which one is right.
+      - row 24: manager Mike Torres; status New candidate; status date 2026-11-30; score 85
+      - row 25: manager Mike Torres; status Offer Sent; status date 2026-11-24; score 85
+* Lena Lee - HVAC Technician (row 3)
+    Email: lena.lee@example.com
+    Why: No status date, so we can't tell how long this has been waiting. Please confirm where they are.
+* Carla Nguyen - HVAC Technician (row 4)
+    Email: carla.nguyen@example.com
+    Why: No status date, so we can't tell how long this has been waiting. Please confirm where they are.
+    Why: No assessment score on record. Please confirm assessment was done or not required for this job.
+
+Thank you!
+
+--- internal check, do not send below this line ---
+
+Reconciliation (Mike Torres): 16 applications = 4 stuck + 0 confirm outcome + 8 needs attention + 1 not yet stuck + 3 rejected.
+
+Who each status is waiting on:
+  Assessment Completed: Hiring team (stuck at 2+ days)
+  Send Assessment: Hiring team (stuck at 2+ days)
+  New candidate: Hiring team (stuck at 3+ days)
+  Interview Requested: Candidate (stuck at 7+ days)
+  Offer Sent: Candidate (reminder at 7+ days, decide at 14+ days)
+  Interview Scheduled: Hiring manager (to confirm the outcome, no stuck label, listed at 7+ days)
+  Rejected: Excluded (never listed)
+
+Ages are calendar days (weekends included) from each candidate's own status date to 2026-11-30.
+Dates written with slashes in a .csv are read as month/day/year (US).
+Score never decides whether someone is stuck. Rejected candidates are never listed.

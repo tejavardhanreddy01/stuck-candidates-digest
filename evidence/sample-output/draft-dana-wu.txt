@@ -1,0 +1,105 @@
+To: Dana Wu
+Subject: Candidates waiting on you this week (2026-11-30)
+
+Hi Dana,
+
+Here is your list from the scan on 2026-11-30. When you have a moment, these are the candidates that could use a look.
+
+1. Waiting on the hiring team (please look first, aim for within 48 hours)
+--------------------------------------------------------------------------
+* Omar Patel - Office Assistant
+    Email: omar.patel@example.com
+    Why: Assessment Completed for 11 days (since 2026-11-19), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+* Tara Lee - Office Assistant
+    Email: tara.lee@example.com
+    Why: Send Assessment for 11 days (since 2026-11-19), waiting on the hiring team.
+    Next: Send the assessment to the candidate.
+* Ivan Santos - Office Assistant
+    Email: ivan.santos@example.com
+    Why: Assessment Completed for 4 days (since 2026-11-26), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+* Lena Smith - Customer Service Rep
+    Email: lena.smith@example.com
+    Why: Assessment Completed for 3 days (since 2026-11-27), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+* Carla Patel - Office Assistant
+    Email: carla.patel@example.com
+    Why: Assessment Completed for 2 days (since 2026-11-28), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+
+2. Waiting on the candidate (a gentle nudge helps)
+--------------------------------------------------
+* Pia Patel - Customer Service Rep
+    Email: pia.patel@example.com
+    Why: Offer Sent for 19 days (since 2026-11-11), waiting on the candidate.
+    Next: Decide: extend, withdraw or close.
+* Dev Garcia - Customer Service Rep
+    Email: dev.garcia@example.com
+    Why: Offer Sent for 15 days (since 2026-11-15), waiting on the candidate.
+    Next: Decide: extend, withdraw or close.
+* Carla Garcia - Office Assistant
+    Email: carla.garcia@example.com
+    Why: Offer Sent for 12 days (since 2026-11-18), waiting on the candidate.
+    Next: Nudge the candidate to move forward.
+    Suggested reminder to the candidate: Hi Carla, just checking in on the offer we sent for the Office Assistant role. Please let us know if you have any questions or when we can expect your answer.
+
+3. Interviews to confirm (scheduled a week or more ago)
+-------------------------------------------------------
+* Sam Santos - Office Assistant
+    Email: sam.santos@example.com
+    Why: Interview Scheduled for 16 days (since 2026-11-14). The file has no interview date, so it may have happened with no outcome recorded.
+    Next: Confirm the interview outcome and update the status.
+* Ana Patel - Customer Service Rep
+    Email: ana.patel@example.com
+    Why: Interview Scheduled for 9 days (since 2026-11-21). The file has no interview date, so it may have happened with no outcome recorded.
+    Next: Confirm the interview outcome and update the status.
+
+4. Needs your decision (something in the data doesn't add up, longest waiting first)
+------------------------------------------------------------------------------------
+* Kai Lopez - Office Assistant (row 2)
+    Email: kai.lopez@example.com
+    Why: No assessment score on record. Please confirm assessment was done or not required for this job.
+    Status: Interview Scheduled since 2026-11-10 (20 days)
+* Ana Kim - Customer Service Rep (row 44)
+    Email: ana.kim@example.com
+    Why: Marked Send Assessment but has a score of 72. The status may not have been moved to Assessment Completed. Please confirm the status.
+    Status: Send Assessment since 2026-11-11 (19 days)
+* Nia Brown - Office Assistant (row 9)
+    Email: nia.brown@example.com
+    Why: Marked Send Assessment but has a score of 72. The status may not have been moved to Assessment Completed. Please confirm the status.
+    Status: Send Assessment since 2026-11-12 (18 days)
+* Marco Reyes - Customer Service Rep (row 23)
+    Email: marco.reyes@example.com
+    Why: Marked New candidate but has a score of 85. Either the score is a mistake or the status was never updated. Please confirm the status.
+    Status: New candidate since 2026-11-28 (2 days)
+* Tara Smith - Office Assistant (row 16)
+    Email: tara.smith@example.com
+    Why: Marked Send Assessment but has a score of 72. The status may not have been moved to Assessment Completed. Please confirm the status.
+    Status: Send Assessment since 2026-11-29 (1 day)
+* Pia Lee - Customer Service Rep (row 20)
+    Email: pia.lee@example.com
+    Why: No status date, so we can't tell how long this has been waiting. Please confirm where they are.
+* Quinn Santos - Office Assistant (row 46)
+    Email: quinn.santos@example.com
+    Why: No status date, so we can't tell how long this has been waiting. Please confirm where they are.
+    Why: Marked Send Assessment but has a score of 85. The status may not have been moved to Assessment Completed. Please confirm the status.
+
+Thank you!
+
+--- internal check, do not send below this line ---
+
+Reconciliation (Dana Wu): 20 applications = 8 stuck + 2 confirm outcome + 7 needs attention + 2 not yet stuck + 1 rejected.
+
+Who each status is waiting on:
+  Assessment Completed: Hiring team (stuck at 2+ days)
+  Send Assessment: Hiring team (stuck at 2+ days)
+  New candidate: Hiring team (stuck at 3+ days)
+  Interview Requested: Candidate (stuck at 7+ days)
+  Offer Sent: Candidate (reminder at 7+ days, decide at 14+ days)
+  Interview Scheduled: Hiring manager (to confirm the outcome, no stuck label, listed at 7+ days)
+  Rejected: Excluded (never listed)
+
+Ages are calendar days (weekends included) from each candidate's own status date to 2026-11-30.
+Dates written with slashes in a .csv are read as month/day/year (US).
+Score never decides whether someone is stuck. Rejected candidates are never listed.
