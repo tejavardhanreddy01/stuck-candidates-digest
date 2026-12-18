@@ -1,0 +1,434 @@
+
+❯ <ide_opened_file>The user opened the file
+  /Users/tejavardhanreddyavuthu/Projects/stuck-candidates-digest/README.md in
+  the IDE. This may or may not be related to the current
+  task.</ide_opened_file>
+
+❯ Feedback: If a candidate is past the threshold but has a data problem, we
+  hide them in "Needs your decision". That's wrong. The data problem takes the
+  place of the stuck reason and the next action, and I want those back.
+
+  New rule
+
+  Every candidate past the threshold goes in the main stuck list. If they're
+  Interview Scheduled, they go in the confirm-outcome list.
+  For each one, show these first: stuck reason, days waiting, next action,
+  candidate email.
+  A data problem is only a small note under that candidate. For example: "No
+  assessment score on record. Confirm the assessment was done or isn't
+  required."
+  This covers a blank score, a score that contradicts the status, and
+  conflicting records.
+  For conflicting records, show both rows with their status and age. The next
+  action is "confirm the correct record", and the conflict is the small note.
+  "Needs your decision" is only for candidates where we truly can't decide if
+  they're stuck. That means the date is blank, in the future, or can't be read,
+  or the status is unknown.
+  Candidates with data problems who are not yet past the threshold also stay in
+  "Needs your decision".
+  The midweek follow-up must include these candidates too, with ages updated to
+  the midweek date.
+  The reconciliation must still count every row and add up. No candidate
+  appears twice.
+
+  Tests that prove it
+
+  Kai Brown: Interview Requested, 19 days. Goes in the main stuck list with the
+  booking nudge action. The missing-score note is secondary.
+  Kai Lopez: Interview Scheduled, 20 days. Goes in the confirm-outcome list.
+  The missing-score note is secondary.
+  Rosa Lopez: Assessment Completed, 18 days. Goes in the main stuck list with
+  the review action. The missing-score note is secondary.
+  General test: every past-threshold candidate in the sample appears in the
+  main lists with a reason, days and next action.
+  All the old tests must still pass. Only change a test if its old section
+  expectation no longer holds because of this rule, and tell me which ones you
+  changed.
+
+  When you're done, show me:
+
+  The new sample counts.
+  The three candidates above, taken from the actual drafts.
+  The test results.
+
+  Then stop. Don't commit. I'll check it and commit myself.
+
+⏺ I'll start by looking at the project structure and the current digest logic.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+⏺ Now the tests, the current sample run, and the existing drafts.
+
+  Did not run 1 call (ctrl+o to expand)
+  ⎿  $ python3 -m unittest discover -s tests 2>&1 | tail -5; rm -rf $SCRATCH_X; mkdir -p /private/tmp/claude-501/s/673859504280/scratchpad/before && python3 stuck_digest.py data/sample-export.xlsx --as-of 2026-11-30 --out /private/tmp/claude-501/s/673859504280/scratchpad/before; grep -n "def test\|^clas…
+  ⎿  Blocked by auto mode
+     │ Auto mode: [Destructive or Unwanted Actions]
+
+⏺ That command had a stray rm -rf on an unset variable that I didn't need. I'll
+  run the baseline without it.
+
+  Searched for 1 pattern, read 1 file, ran 2 shell commands (ctrl+o to expand)
+
+⏺ I'll check how every sample row classifies right now, so I can see what
+  changes under the new rule.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Before changing anything, I'll check how the tests use the module's internals.
+  I also need the tests that touch conflicts, scores and sections.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ The rule in classify() sends any flagged candidate to "Needs your decision"
+  and hides its reason, days and next action. Conflict groups need explicit
+  handling in midweek, and I'm checking the 6 tests that expect the old sections
+  by running them next. · summary
+
+⏺ Update(stuck_digest.py)
+  ⎿  Added 2 lines
+      29      "interview scheduled": ("Interview Scheduled", NOBODY, 7),
+      30      "rejected": ("Rejected", EXCLUDED, None),
+      31  }
+      32 +RULE = {v[0]: v for v in STATUSES.values()}  # status name -> (
+         +name, waiting on, threshold)                                   
+      33 +OWNER_RANK = {HIRING: 0, CANDIDATE: 1, NOBODY: 2}  # which sect
+         +ion a conflict goes in when rows disagree                      
+      34  OFFER_DECIDE_DAYS = 14
+      35  STALE_FILE_DAYS = 7
+      36  MIDWEEK_OFFSET_DAYS = 2
+
+⏺ Update(stuck_digest.py)
+  ⎿  Added 46 lines, removed 8 lines
+      337          f.append("No assessment score on record. Please confir
+           m assessment was done or not required for this job.")
+      338 
+      339 
+      340 -def classify(e, as_of):                                       
+      341 -    """Return the one bucket this entry lives in."""          
+      342 -    if e["conflict"] is None and e["status"] == "Rejected":   
+      340 +def cannot_decide(e):                                         
+      341 +    """True when we truly can't tell whether this is stuck: un
+          +known status, or a date that is blank, unreadable or in the fu
+          +ture."""                                                      
+      342 +    return e["status"] is None or e["age"] is None or e["age"]
+          + < 0                                                          
+      343 +                                                              
+      344 +                                                              
+      345 +def past_threshold(e):                                        
+      346 +    if cannot_decide(e):                                      
+      347 +        return False                                          
+      348 +    threshold = RULE[e["status"]][2]                          
+      349 +    return threshold is not None and e["age"] >= threshold    
+      350 +                                                              
+      351 +                                                              
+      352 +def classify(e):                                              
+      353 +    """The one bucket a single (non-conflicting) entry lives i
+          +n.                                                            
+      354 +                                                              
+      355 +    A data problem never hides a candidate who is past the thr
+          +eshold: they stay in the stuck or confirm list and the        
+      356 +    problem is a note under them. Only "can't tell if they're 
+          +stuck" and "has a data problem but isn't past the             
+      357 +    threshold yet" go to needs attention.                     
+      358 +    """                                                       
+      359 +    if e["status"] == "Rejected":                             
+      360          return "rejected"
+      344 -    if e["flags"]:                                            
+      361 +    if cannot_decide(e):                                      
+      362          return "attention"
+      346 -    _, owner, threshold = next(v for v in STATUSES.values() if
+          - v[0] == e["status"])                                         
+      347 -    if owner == NOBODY:                                       
+      348 -        return "confirm" if e["age"] >= threshold else "not_ye
+          -t"                                                            
+      349 -    return "stuck" if e["age"] >= threshold else "not_yet"    
+      363 +    if past_threshold(e):                                     
+      364 +        return "confirm" if RULE[e["status"]][1] == NOBODY els
+          +e "stuck"                                                     
+      365 +    return "attention" if e["flags"] else "not_yet"           
+      366 
+      367 
+      368 +def assign_buckets(entries):                                  
+      369 +    """Set e["bucket"] on every entry. Rows that conflict are 
+          +placed together, as one unit, so nobody is listed twice.      
+      370 +                                                              
+      371 +    A conflicting group goes in the main lists if any of its r
+          +ows is past its threshold (e["lead"] is that row, only        
+      372 +    used to choose the section; the tool still never picks whi
+          +ch record is right). Otherwise it needs a decision.           
+      373 +    """                                                       
+      374 +    groups = {}                                               
+      375 +    for e in entries:                                         
+      376 +        if e["conflict"] is None:                             
+      377 +            e["lead"], e["bucket"] = None, classify(e)        
+      378 +        else:                                                 
+      379 +            groups.setdefault(e["conflict"], []).append(e)    
+      380 +    for mates in groups.values():                             
+      381 +        past = [m for m in mates if past_threshold(m)]        
+      382 +        lead, bucket = None, "attention"                      
+      383 +        if past:                                              
+      384 +            lead = min(past, key=lambda m: (OWNER_RANK[RULE[m[
+          +"status"]][1]], -m["age"]))                                   
+      385 +            bucket = "confirm" if RULE[lead["status"]][1] == N
+          +OBODY else "stuck"                                            
+      386 +        for m in mates:                                       
+      387 +            m["lead"], m["bucket"] = lead, bucket             
+      388 +                                                              
+      389 +                                                              
+      390  # ------------------------------------------------------------
+           ---- writing drafts
+      391 
+      392  def first_name(name):
+
+⏺ Next are the draft writers: notes under the candidate, conflict display, and
+  the section building.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ That notice is from my own scripted edit. Now the manager draft, the midweek
+  draft and run().
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The counts add up: 21 + 6 + 10 + 5 + 4 = 46. Now the actual drafts, starting
+  with Mike's, which holds Kai Brown and Rosa Lopez.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ Both drafts match the new rule. Rosa Lopez appears twice because they are two
+  separate applications, and I'm moving on to the midweek and Unassigned drafts
+  next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The drafts look right. Now the existing tests, unchanged, to see exactly which
+  ones the new rule breaks.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Eight tests fail only because they hard-code a section or count that the new
+  rule changes, so I'm updating those expectations and then adding the new
+  tests. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ All 95 original tests pass again with those 8 edits. Now the new tests: the
+  three named candidates from the real sample drafts, the general "nobody past
+  threshold is hidden" test, and the edge cases.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ 108 pass on the first run. A suite that has never failed proves nothing, so
+  I'll check the new tests against the old code in a scratch copy. They should
+  fail there.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The 9 of 13 new tests fail on the old code and pass on the new, with the other
+  4 covering unchanged behaviour. I'm updating DECISIONS.md to describe the new
+  placement rule next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Final full run for the report.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Every candidate past their threshold is now in the main lists, and a data
+  problem is only a small note under them. All 108 tests pass, and nothing is
+  committed. I changed three files: stuck_digest.py, tests/test_messy_files.py
+  and DECISIONS.md.
+
+  New sample counts
+
+  ┌─────────────────┬────────┬───────┐
+  │                 │ Before │ After │
+  ├─────────────────┼────────┼───────┤
+  │ Stuck           │ 14     │ 21    │
+  ├─────────────────┼────────┼───────┤
+  │ Confirm outcome │ 3      │ 6     │
+  ├─────────────────┼────────┼───────┤
+  │ Needs attention │ 20     │ 10    │
+  ├─────────────────┼────────┼───────┤
+  │ Not yet stuck   │ 5      │ 5     │
+  ├─────────────────┼────────┼───────┤
+  │ Rejected        │ 4      │ 4     │
+  └─────────────────┴────────┴───────┘
+
+  The reconciliation line is 47 rows read = 46 applications + 1 duplicate row
+  folded, and 46 = 21 + 6 + 10 + 5 + 4. The 10 left in "Needs your decision" are
+  the ones we truly can't decide: 5 with a blank date, 3 with a data problem
+  but not yet past the threshold, and the Tara Reyes conflict (2 rows) with no
+  row past threshold.
+
+  The three candidates, from the actual drafts
+
+  Kai Brown is in the stuck list, section 2 of Mike's draft:
+  * Kai Brown - Plumber
+      Email: kai.brown@example.com
+      Why: Interview Requested for 19 days (since 2026-11-11), waiting on the
+  candidate.
+      Next: Nudge the candidate to move forward.
+      Suggested reminder to the candidate: Hi Kai, just checking in. ... Could
+  you book a time for your interview when you get a chance?
+      Note: No assessment score on record. Please confirm assessment was done or
+  not required for this job.
+
+  Kai Lopez is in confirm-outcome, section 3 of Dana's draft:
+  * Kai Lopez - Office Assistant
+      Email: kai.lopez@example.com
+      Why: Interview Scheduled for 20 days (since 2026-11-10). The file has no
+  interview date, so it may have happened with no outcome recorded.
+      Next: Confirm the interview outcome and update the status.
+      Note: No assessment score on record. Please confirm assessment was done or
+  not required for this job.
+
+  Rosa Lopez (Assessment Completed, HVAC Technician) is in the stuck list,
+  section 1 of Mike's draft:
+  * Rosa Lopez - HVAC Technician
+      Email: rosa.lopez@example.com
+      Why: Assessment Completed for 18 days (since 2026-11-12), waiting on the
+  hiring team.
+      Next: Review the assessment and reply to the candidate.
+      Note: Assessment Completed with no score. Please confirm the score, review
+  is waiting on it.
+
+  The sample also has a second Rosa Lopez, a Plumber application with
+  conflicting rows. It is listed once in confirm-outcome with both rows shown
+  (Interview Scheduled, 13 days; New candidate, 2 days). Its next action is
+  "Confirm the correct record" and the conflict is the note.
+
+  The midweek draft now includes Rosa Lopez (20 days as of 2026-12-02), Ana Kim
+  (21 days) and Nia Brown (20 days), with their notes.
+
+  Tests
+
+  - Old tests: all 95 still pass, after the 8 edits below.
+  - New tests: 13, covering the three candidates, the conflict display, the
+    general rule, midweek, and the cases that must stay in "Needs your
+    decision". 9 of them fail against the old code, so they do test the new
+    behaviour.
+  - General test: it uses its own copy of the thresholds, so it doesn't just
+    repeat the tool's table. It checks that every past-threshold candidate in
+    the sample appears exactly once in sections 1–3, with a reason, days, next
+    action and email, and not in section 4.
+
+  Old tests I changed (8)
+
+  Each had a hard-coded section or count that the new rule changes:
+
+  1. test_sample_xlsx_counts: the counts are now (21, 6, 10, 5, 4).
+  2. test_sample_as_csv_gives_same_counts: the same new counts.
+  3. test_blank_score_rules_still_apply: a 5-day Assessment Completed with no
+     score moves from section 4 to 1. I added a 1-day case that still stays
+     in 4.
+  4. test_two_rows_with_no_name_and_no_email_are_not_merged: both rows move from
+     needs-attention to stuck.
+  5. test_conflicting_rows_show_both_and_pick_neither: moves from section 4 to
+     1, with the same text checks.
+  6. test_conflict_where_one_row_is_rejected_still_shows_both: the Offer Sent
+     row is 29 days old, so it moves to stuck, section 2.
+  7. test_same_email_different_spelling_of_name_is_flagged_as_a_conflict: both
+     rows are past threshold, so it moves to stuck.
+  8. test_5000_conflicting_pairs: all 10,000 rows move from needs-attention to
+     stuck.
+
+  Judgment calls to check
+
+  - No name and no email on a row. Your list of "truly can't decide" cases
+    doesn't include it, so a past-threshold row like that now goes in the main
+    list, with "(no email in the file)" and a note. This is what moved test 4.
+    If you'd rather keep those in "Needs your decision", it's a one-line change.
+  - Conflict placement. A conflicting group goes in the main list if any of its
+    rows is past threshold, in the section of that row. Hiring team comes before
+    candidate, then confirm-outcome. This only picks a section. It never picks
+    which record is right.
+  - Midweek. It adds past-threshold candidates with data problems, as you asked.
+    It doesn't add data-problem candidates who haven't reached the threshold
+    but will cross it by Wednesday (Tara Smith and Marco Reyes in the sample).
+    They are still in "Needs your decision".
+  - Conflict notes. Conflict groups now also show other problems on one of their
+    rows as a small note. Before, the Tara Reyes score contradiction was
+    dropped from the display.
+  - Docs and evidence. I updated DECISIONS.md ("Where each application goes") to
+    match. evidence/sample-output and evidence/test-results.txt are still the
+    old run, so regenerate them before you commit. I wrote my sample drafts to
+    the scratchpad, not output/ or evidence/.
+❯ One more fix. Midweek follow-up must also include data-problem candidates who
+  cross threshold by Wednesday, like Tara Smith and Marco Reyes in sample.
+  Show reason, midweek days, next action first, data problem as note. Add test
+  for this. Run all tests, show sample counts and midweek entries, then stop.
+  Do not commit.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Now the tests. They cover the sample (Tara Smith and Marco Reyes), the cases
+  that must stay out, and the order of the entry.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+⏺ The midweek rule in DECISIONS.md is now out of date, so I'll fix that one
+  sentence.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ The midweek follow-up now includes data-problem candidates who cross their
+  threshold by Wednesday. All 111 tests pass, and nothing is committed.
+
+  Sample counts
+
+  The Monday counts are unchanged, because this only touches the midweek draft:
+
+  47 rows read = 46 applications + 1 duplicate folded. 46 = 21 stuck + 6 confirm
+  outcome + 10 needs attention + 5 not yet stuck + 4 rejected.
+
+  Tara Smith and Marco Reyes still sit in "Needs your decision" in Monday's
+  draft. They only get a midweek reminder.
+
+  Midweek entries
+
+  The midweek draft now lists 13 applications, up from 11. The two new ones are
+  at the end of Dana's list:
+
+  * Marco Reyes - Customer Service Rep: New candidate, 4 days as of 2026-12-02
+  (reaches the 3-day mark by then).
+      Email: marco.reyes@example.com
+      Next: Give the application a first look and decide the next step.
+      Note: Marked New candidate but has a score of 85. Either the score is a
+  mistake or the status was never updated. Please confirm the status.
+  * Tara Smith - Office Assistant: Send Assessment, 3 days as of 2026-12-02
+  (reaches the 2-day mark by then).
+      Email: tara.smith@example.com
+      Next: Send the assessment to the candidate.
+      Note: Marked Send Assessment but has a score of 72. The status may not
+  have been moved to Assessment Completed. Please confirm the status.
+
+  The rest of the midweek draft is as before. Ana Kim, Nia Brown, Rosa Lopez and
+  Hana Lee carry their notes.
+
+  Still left out of midweek, on purpose:
+  - Pia Lee (Customer Service Rep) and Quinn Santos: their dates are blank, so
+    we can't judge them.
+  - Tara Reyes: the conflict has no row reaching a threshold by Wednesday.
+
+  Tests
+
+  - Existing tests: all 108 still pass, and I changed none of them this round.
+  - New tests (3): all three fail on the previous code.
+    - Sample test: Tara Smith and Marco Reyes appear with midweek days, the next
+      action and email before the note, while staying in Monday's section 4.
+      Candidates with a blank date or an unreadable conflict stay out.
+    - Not crossing: a data-problem candidate who doesn't reach the threshold by
+      Wednesday, or whose date is blank, is left out.
+    - Conflict: a conflicting pair where one row crosses by Wednesday is listed
+      once with "Confirm the correct record", and it stays in section 4 on
+      Monday.
+
+  Decisions to check
+
+  - Conflicts crossing by Wednesday: I applied the same rule to conflicting
+    groups where one hiring-team row crosses by Wednesday. Say if you'd rather
+    keep conflicts out of midweek.
+  - Docs: I updated the midweek sentence in DECISIONS.md.
+  - Evidence: evidence/ is still the old run, so regenerate it before you
+    commit.
