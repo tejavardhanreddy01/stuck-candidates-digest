@@ -7,6 +7,16 @@ These applications have no hiring manager in the export. Could you find out who 
 
 1. Waiting on the hiring team (please look first, aim for within 48 hours)
 --------------------------------------------------------------------------
+* Hana Nguyen - Electrician
+    Email: hana.nguyen@example.com
+    Why: New candidate for 15 days (since 2026-11-15), waiting on the hiring team.
+    Next: Give the application a first look and decide the next step.
+    Note: Marked New candidate but has a score of 85. Either the score is a mistake or the status was never updated. Please confirm the status.
+* Ben Kim - Electrician
+    Email: ben.kim@example.com
+    Why: New candidate for 12 days (since 2026-11-18), waiting on the hiring team.
+    Next: Give the application a first look and decide the next step.
+    Note: Marked New candidate but has a score of 64. Either the score is a mistake or the status was never updated. Please confirm the status.
 * Hana Smith - Electrician
     Email: hana.smith@example.com
     Why: Assessment Completed for 9 days (since 2026-11-21), waiting on the hiring team.
@@ -15,6 +25,11 @@ These applications have no hiring manager in the export. Could you find out who 
     Email: eli.garcia@example.com
     Why: Assessment Completed for 8 days (since 2026-11-22), waiting on the hiring team.
     Next: Review the assessment and reply to the candidate.
+* Ana Smith - Electrician
+    Email: ana.smith@example.com
+    Why: Send Assessment for 4 days (since 2026-11-26), waiting on the hiring team.
+    Next: Send the assessment to the candidate.
+    Note: Marked Send Assessment but has a score of 72. The status may not have been moved to Assessment Completed. Please confirm the status.
 
 2. Waiting on the candidate (a gentle nudge helps)
 --------------------------------------------------
@@ -27,20 +42,8 @@ Nothing here.
     Why: Interview Scheduled for 10 days (since 2026-11-20). The file has no interview date, so it may have happened with no outcome recorded.
     Next: Confirm the interview outcome and update the status.
 
-4. Needs your decision (something in the data doesn't add up, longest waiting first)
-------------------------------------------------------------------------------------
-* Hana Nguyen - Electrician (row 32)
-    Email: hana.nguyen@example.com
-    Why: Marked New candidate but has a score of 85. Either the score is a mistake or the status was never updated. Please confirm the status.
-    Status: New candidate since 2026-11-15 (15 days)
-* Ben Kim - Electrician (row 22)
-    Email: ben.kim@example.com
-    Why: Marked New candidate but has a score of 64. Either the score is a mistake or the status was never updated. Please confirm the status.
-    Status: New candidate since 2026-11-18 (12 days)
-* Ana Smith - Electrician (row 40)
-    Email: ana.smith@example.com
-    Why: Marked Send Assessment but has a score of 72. The status may not have been moved to Assessment Completed. Please confirm the status.
-    Status: Send Assessment since 2026-11-26 (4 days)
+4. Needs your decision (we can't tell yet whether they're stuck, longest waiting first)
+---------------------------------------------------------------------------------------
 * Pia Lee - Electrician (row 35)
     Email: pia.lee@example.com
     Why: Assessment Completed with no score. Please confirm the score, review is waiting on it.
@@ -53,8 +56,8 @@ Thank you!
 
 --- internal check, do not send below this line ---
 
-Reconciliation (whole file): 47 rows read = 46 applications + 1 duplicate row folded into another entry. 46 applications = 14 stuck + 3 confirm outcome + 20 needs attention + 5 not yet stuck + 4 rejected.
-Reconciliation (Unassigned): 10 applications = 2 stuck + 1 confirm outcome + 5 needs attention + 2 not yet stuck + 0 rejected.
+Reconciliation (whole file): 47 rows read = 46 applications + 1 duplicate row folded into another entry. 46 applications = 21 stuck + 6 confirm outcome + 10 needs attention + 5 not yet stuck + 4 rejected.
+Reconciliation (Unassigned): 10 applications = 5 stuck + 1 confirm outcome + 2 needs attention + 2 not yet stuck + 0 rejected.
 
 Who each status is waiting on:
   Assessment Completed: Hiring team (stuck at 2+ days)

@@ -213,7 +213,7 @@ class SampleUnchanged(BaseCase):
         self.assertReconciles(res, 47)
         w = res.whole
         self.assertEqual((w["stuck"], w["confirm outcome"], w["needs attention"], w["not yet stuck"], w["rejected"]),
-                         (14, 3, 20, 5, 4))
+                         (21, 6, 10, 5, 4))
         self.assertEqual((w["rows"], w["apps"], w["folded"]), (47, 46, 1))
 
     def test_sample_as_csv_gives_same_counts(self):
@@ -225,7 +225,7 @@ class SampleUnchanged(BaseCase):
         self.assertReconciles(res, 47)
         w = res.whole
         self.assertEqual((w["stuck"], w["confirm outcome"], w["needs attention"], w["not yet stuck"], w["rejected"]),
-                         (14, 3, 20, 5, 4))
+                         (21, 6, 10, 5, 4))
 
     def test_sample_with_reordered_and_extra_columns_gives_identical_drafts(self):
         rows = stuck_digest.read_xlsx(SAMPLE)
@@ -285,7 +285,7 @@ class BlankValues(BaseCase):
         self.assertReconciles(res, 2)
         w = res.whole
         self.assertEqual((w["apps"], w["folded"]), (2, 0))
-        self.assertEqual(w["needs attention"], 2)
+        self.assertEqual((w["stuck"], w["needs attention"]), (2, 0))  # both are past their threshold: listed, problem is a note
         self.assertNotIn("conflicting", res.draft("draft-dana-wu.txt").lower())
         self.assertIn("no name or email", res.draft("draft-dana-wu.txt").lower())
 
@@ -304,7 +304,10 @@ class BlankValues(BaseCase):
     def test_blank_score_rules_still_apply(self):
         res = self.csv_run([row("Sam Nos", status="Assessment Completed", score="")])
         self.assertReconciles(res, 1)
-        self.assertEqual(self.bucket_of(res, "Sam Nos"), 4)
+        self.assertEqual(self.bucket_of(res, "Sam Nos"), 1)  # 5 days, past the 2-day threshold: not hidden any more
+        self.assertIn("Assessment Completed with no score", res.sections("draft-dana-wu.txt")[1])  # shown as a note
+        res = self.csv_run([row("Sam Nos", status="Assessment Completed", score="", sdate="2026-11-29")])
+        self.assertEqual(self.bucket_of(res, "Sam Nos"), 4)  # 1 day, not past the threshold yet: still needs a decision
 
     def test_blank_lines_are_counted_not_silently_ignored(self):
         p = self.tmp / "gaps.csv"
@@ -436,13 +439,13 @@ class Duplicates(BaseCase):
                             row("Con Cat", status="Interview Requested", sdate="2026-11-10")])
         self.assertReconciles(res, 2)
         w = res.whole
-        self.assertEqual((w["apps"], w["folded"], w["needs attention"]), (2, 0, 2))
+        self.assertEqual((w["apps"], w["folded"], w["stuck"], w["needs attention"]), (2, 0, 2, 0))
         sec = res.sections("draft-dana-wu.txt")
-        self.assertEqual(self.bucket_of(res, "Con Cat"), 4)
-        self.assertIn("conflicting rows", sec[4])
-        self.assertIn("Assessment Completed", sec[4])
-        self.assertIn("Interview Requested", sec[4])
-        self.assertIn("neither is picked", sec[4])
+        self.assertEqual(self.bucket_of(res, "Con Cat"), 1)  # past its threshold, so in the main list, listed once
+        self.assertIn("conflicting rows", sec[1])
+        self.assertIn("Assessment Completed", sec[1])
+        self.assertIn("Interview Requested", sec[1])
+        self.assertIn("neither is picked", sec[1])
 
     def test_conflict_is_flagged_even_when_one_row_is_brand_new(self):
         res = self.csv_run([row("Con Cat", status="New candidate", sdate="2026-11-29", score=""),
@@ -454,7 +457,9 @@ class Duplicates(BaseCase):
         res = self.csv_run([row("Con Cat", status="Rejected"), row("Con Cat", status="Offer Sent", sdate="2026-11-01")])
         self.assertReconciles(res, 2)
         self.assertEqual(res.whole["rejected"], 0)
-        self.assertEqual(res.whole["needs attention"], 2)
+        self.assertEqual((res.whole["stuck"], res.whole["needs attention"]), (2, 0))  # the Offer Sent row is 29 days old
+        self.assertEqual(self.bucket_of(res, "Con Cat"), 2)
+        self.assertIn("Rejected", res.sections("draft-dana-wu.txt")[2])  # both rows still shown
 
     def test_conflict_between_two_managers_goes_to_unassigned_with_both_shown(self):
         res = self.csv_run([row("Con Cat", manager="Dana Wu"), row("Con Cat", manager="Mike Torres", status="Offer Sent")])
@@ -478,7 +483,8 @@ class Duplicates(BaseCase):
     def test_same_email_different_spelling_of_name_is_flagged_as_a_conflict(self):
         res = self.csv_run([row("Jon Smith", email="js@example.com"), row("John Smith", email="js@example.com")])
         self.assertReconciles(res, 2)
-        self.assertEqual(res.whole["needs attention"], 2)
+        self.assertEqual((res.whole["stuck"], res.whole["needs attention"]), (2, 0))
+        self.assertIn("conflicting rows", res.draft("draft-dana-wu.txt"))
 
 
 # ================================================================ columns
@@ -592,6 +598,222 @@ class Statuses(BaseCase):
         res = self.csv_run(rows)
         self.assertReconciles(res, 7)
         self.assertEqual(res.whole["rejected"], 1)
+
+
+# ================================================================ past the threshold, with a data problem
+
+# Rule: a candidate past the threshold is always in the main lists (1-3) with reason, days, next action and email.
+# A data problem is only a small "Note:" under them. "Needs your decision" (4) is only for "can't tell if they're
+# stuck" (date blank/future/unreadable, unknown status) and for data problems on candidates not yet past the threshold.
+
+class DataProblemsDoNotHideStuckCandidates(BaseCase):
+    # the thresholds written out again here on purpose, so this does not just echo the tool's own table
+    THRESHOLD = {"Assessment Completed": 2, "Send Assessment": 2, "New candidate": 3, "Interview Requested": 7,
+                 "Offer Sent": 7, "Interview Scheduled": 7}
+
+    def block(self, res, draft, section, head):
+        """The text of one candidate's entry in one section of a draft, or None. head is e.g. 'Kai Brown - Plumber'."""
+        text = res.sections(draft)[section]
+        m = re.search(r"^\* " + re.escape(head) + r"[^\n]*\n(?:(?:    |      ).*\n?)*", text, re.M)
+        return m.group(0) if m else None
+
+    def assertOrder(self, block, *parts):
+        """The parts appear in this order (so the problem note comes after reason, days, next action and email)."""
+        pos = [block.find(x) for x in parts]
+        self.assertNotIn(-1, pos, f"{parts} not all in:\n{block}")
+        self.assertEqual(pos, sorted(pos), f"wrong order in:\n{block}")
+
+    @classmethod
+    def sample(cls):
+        rows = stuck_digest.read_xlsx(SAMPLE)
+        head = [str(h).strip().lower() for h in rows[0]]
+        return [dict(zip(head, r + [""] * (len(head) - len(r)))) for r in rows[1:]]
+
+    # ---- the three named candidates, from the real sample
+
+    def test_kai_brown_is_in_the_main_stuck_list_with_the_booking_nudge(self):
+        res = self.run_tool(SAMPLE)
+        self.assertIsNone(self.block(res, "draft-mike-torres.txt", 4, "Kai Brown"), "must not be in Needs your decision")
+        b = self.block(res, "draft-mike-torres.txt", 2, "Kai Brown - Plumber")
+        self.assertIsNotNone(b)
+        self.assertIn("Interview Requested for 19 days", b)
+        self.assertIn("Next: Nudge the candidate", b)
+        self.assertIn("book a time for your interview", b)
+        self.assertIn("kai.brown@example.com", b)
+        self.assertOrder(b, "Why: Interview Requested for 19 days", "Next:", "Note: No assessment score on record")
+
+    def test_kai_lopez_is_in_confirm_outcome_with_the_missing_score_as_a_note(self):
+        res = self.run_tool(SAMPLE)
+        self.assertIsNone(self.block(res, "draft-dana-wu.txt", 4, "Kai Lopez"), "must not be in Needs your decision")
+        b = self.block(res, "draft-dana-wu.txt", 3, "Kai Lopez - Office Assistant")
+        self.assertIsNotNone(b)
+        self.assertIn("Interview Scheduled for 20 days", b)
+        self.assertIn("Next: Confirm the interview outcome", b)
+        self.assertIn("kai.lopez@example.com", b)
+        self.assertOrder(b, "Why: Interview Scheduled for 20 days", "Next:", "Note: No assessment score on record")
+
+    def test_rosa_lopez_assessment_completed_is_in_the_main_stuck_list_with_the_review_action(self):
+        res = self.run_tool(SAMPLE)
+        self.assertIsNone(self.block(res, "draft-mike-torres.txt", 4, "Rosa Lopez - HVAC Technician"))
+        b = self.block(res, "draft-mike-torres.txt", 1, "Rosa Lopez - HVAC Technician")
+        self.assertIsNotNone(b)
+        self.assertIn("Assessment Completed for 18 days", b)
+        self.assertIn("Next: Review the assessment and reply to the candidate.", b)
+        self.assertIn("rosa.lopez@example.com", b)
+        self.assertOrder(b, "Why: Assessment Completed for 18 days", "Next:", "Note: Assessment Completed with no score")
+
+    def test_rosa_lopez_conflict_shows_both_rows_with_status_and_age_and_asks_to_confirm_the_record(self):
+        res = self.run_tool(SAMPLE)
+        b = self.block(res, "draft-mike-torres.txt", 3, "Rosa Lopez - Plumber")  # Interview Scheduled row is 13 days old
+        self.assertIsNotNone(b)
+        self.assertIn("row 6: ", b)
+        self.assertIn("Interview Scheduled, 13 days", b)
+        self.assertIn("row 48: ", b)
+        self.assertIn("New candidate, 2 days", b)
+        self.assertIn("Next: Confirm the correct record.", b)
+        self.assertOrder(b, "Why:", "row 6", "row 48", "Next: Confirm the correct record.", "Note: Conflicting rows")
+
+    # ---- the general rule
+
+    def test_every_past_threshold_candidate_in_the_sample_is_in_the_main_lists_with_reason_days_and_next_action(self):
+        res = self.run_tool(SAMPLE)
+        as_of = date(2026, 11, 30)
+        past = []
+        for r in self.sample():
+            status = str(r["status"]).strip()
+            d = r["status date"]
+            if status not in self.THRESHOLD or not isinstance(d, date) or d > as_of:
+                continue  # rejected, unknown status, blank or future date: not decidable, so not part of this rule
+            if (as_of - d).days >= self.THRESHOLD[status]:
+                past.append((str(r["candidate name"]), str(r["job title"]), (as_of - d).days))
+        self.assertGreaterEqual(len(past), 20)  # the sample really has plenty of them
+        for name, job, days in past:
+            hits = [(d, n) for d in res.manager_drafts for n in (1, 2, 3)
+                    if self.block(res, d, n, f"{name} - {job}")]
+            self.assertEqual(len(hits), 1, f"{name} - {job} is past its threshold, expected once in sections 1-3: {hits}")
+            d, n = hits[0]
+            b = self.block(res, d, n, f"{name} - {job}")
+            self.assertIn("Why:", b, name)
+            self.assertRegex(b, r"\b%d days?\b" % days, f"{name}: days waiting missing")
+            self.assertIn("Next:", b, name)
+            self.assertRegex(b, r"Email: \S+@\S+", name)
+            self.assertIsNone(self.block(res, d, 4, f"{name} - {job}"), f"{name} must not also be in Needs your decision")
+
+    def test_nobody_is_listed_twice_in_the_sample_and_the_counts_add_up(self):
+        res = self.run_tool(SAMPLE)
+        self.assertReconciles(res, 47)
+        seen = {}
+        for d in res.manager_drafts:
+            for n, text in res.sections(d).items():
+                for head in re.findall(r"^\* (.+?)(?: \(row \d+.*\))?(?::.*)?$", text, re.M):
+                    seen.setdefault(head, []).append((d, n))
+        twice = {k: v for k, v in seen.items() if len(v) > 1}
+        self.assertEqual(twice, {}, "listed more than once")
+
+    def test_midweek_includes_the_past_threshold_candidates_with_a_data_problem_and_updated_ages(self):
+        res = self.run_tool(SAMPLE)
+        mid = res.draft("draft-midweek-followup.txt")
+        # Assessment Completed, 18 days, no score (Rosa Lopez) and Send Assessment with a score (Ana Kim, Nia Brown)
+        self.assertRegex(mid, r"\* Rosa Lopez - HVAC Technician: Assessment Completed, 20 days as of 2026-12-02")
+        self.assertRegex(mid, r"\* Ana Kim - Customer Service Rep: Send Assessment, 21 days as of 2026-12-02")
+        self.assertRegex(mid, r"\* Nia Brown - Office Assistant: Send Assessment, 20 days as of 2026-12-02")
+        self.assertIn("Assessment Completed with no score", mid)
+        self.assertIn("Next: Review the assessment and reply to the candidate.", mid)
+
+    def test_midweek_includes_data_problem_candidates_who_cross_the_threshold_by_wednesday(self):
+        res = self.run_tool(SAMPLE)
+        mid = res.draft("draft-midweek-followup.txt")
+        # Tara Smith: Send Assessment, 1 day on Monday (2-day threshold). Marco Reyes: New candidate, 2 days (3-day threshold).
+        ts = re.search(r"^\* Tara Smith - Office Assistant[^\n]*\n(?:    .*\n?)*", mid, re.M)
+        mr = re.search(r"^\* Marco Reyes - Customer Service Rep[^\n]*\n(?:    .*\n?)*", mid, re.M)
+        self.assertTrue(ts and mr, mid)
+        self.assertIn("Send Assessment, 3 days as of 2026-12-02 (reaches the 2-day mark by then)", ts.group(0))
+        self.assertIn("New candidate, 4 days as of 2026-12-02 (reaches the 3-day mark by then)", mr.group(0))
+        self.assertOrder(ts.group(0), "Send Assessment, 3 days", "Email: tara.smith@example.com",
+                         "Next: Send the assessment to the candidate.", "Note: Marked Send Assessment but has a score of 72")
+        self.assertOrder(mr.group(0), "New candidate, 4 days", "Email: marco.reyes@example.com",
+                         "Next: Give the application a first look", "Note: Marked New candidate but has a score of 85")
+        # they are only reminded about midweek: Monday's draft still keeps them in Needs your decision
+        self.assertIsNotNone(self.block(res, "draft-dana-wu.txt", 4, "Tara Smith - Office Assistant"))
+        self.assertIsNotNone(self.block(res, "draft-dana-wu.txt", 4, "Marco Reyes - Customer Service Rep"))
+        # still left out of midweek: no date, and the conflict where no row reaches its threshold by Wednesday
+        self.assertNotIn("Pia Lee - Customer Service Rep", mid)
+        self.assertNotIn("Quinn Santos", mid)
+        self.assertNotIn("Tara Reyes", mid)
+
+    def test_midweek_leaves_out_data_problem_candidates_who_do_not_cross_by_wednesday(self):
+        res = self.csv_run([row("Too Early", status="New candidate", sdate="2026-11-30", score="85"),   # 0 days -> 2 on Wednesday, mark is 3
+                            row("Blank Day", status="New candidate", sdate="", score="85"),
+                            row("Cross Cat", status="New candidate", sdate="2026-11-29", score="85")])  # 1 -> 3
+        self.assertReconciles(res, 3)
+        mid = res.draft("draft-midweek-followup.txt")
+        self.assertIn("* Cross Cat - Plumber: New candidate, 3 days as of 2026-12-02", mid)
+        self.assertNotIn("Too Early", mid)
+        self.assertNotIn("Blank Day", mid)
+        self.assertIn("1 application listed", mid)
+
+    def test_midweek_conflict_that_crosses_by_wednesday_is_listed_once_and_still_needs_a_decision_on_monday(self):
+        res = self.csv_run([row("Con Cat", status="New candidate", sdate="2026-11-29", score=""),
+                            row("Con Cat", status="Offer Sent", sdate="2026-11-28")])
+        self.assertReconciles(res, 2)
+        self.assertEqual(self.bucket_of(res, "Con Cat"), 4)
+        mid = res.draft("draft-midweek-followup.txt")
+        self.assertEqual(mid.count("* Con Cat"), 1)
+        self.assertIn("New candidate, 3 days", mid)
+        self.assertIn("Next: Confirm the correct record.", mid)
+        self.assertIn("2 applications listed", mid)
+
+    # ---- the rule on small made-up files
+
+    def test_score_that_contradicts_the_status_does_not_hide_a_candidate_past_the_threshold(self):
+        res = self.csv_run([row("Con Tra", status="New candidate", sdate="2026-11-20", score="85")])
+        self.assertReconciles(res, 1)
+        b = self.block(res, "draft-dana-wu.txt", 1, "Con Tra - Plumber")
+        self.assertIsNotNone(b)
+        self.assertIn("New candidate for 10 days", b)
+        self.assertIn("Next: Give the application a first look", b)
+        self.assertOrder(b, "Why:", "Next:", "Note: Marked New candidate but has a score of 85")
+
+    def test_data_problem_before_the_threshold_still_needs_a_decision(self):
+        res = self.csv_run([row("Too Soon", status="New candidate", sdate="2026-11-29", score="85"),
+                            row("Not Yet", status="Assessment Completed", sdate="2026-11-30", score="")])
+        self.assertReconciles(res, 2)
+        self.assertEqual(res.whole["needs attention"], 2)
+        self.assertEqual(self.bucket_of(res, "Too Soon"), 4)
+        self.assertEqual(self.bucket_of(res, "Not Yet"), 4)
+
+    def test_cannot_tell_if_stuck_still_needs_a_decision_even_when_old(self):
+        res = self.csv_run([row("Blank Day", sdate=""), row("Fut Ure", sdate="2026-12-25"), row("Bad Day", sdate="soon"),
+                            row("Unk Nown", status="Phone Screen Done", sdate="2026-10-01")])
+        self.assertReconciles(res, 4)
+        self.assertEqual((res.whole["needs attention"], res.whole["stuck"]), (4, 0))
+
+    def test_conflict_past_threshold_is_listed_once_in_the_section_of_its_past_row(self):
+        res = self.csv_run([row("Con Cat", status="Interview Scheduled", sdate="2026-11-10"),
+                            row("Con Cat", status="New candidate", sdate="2026-11-29", score="")])
+        self.assertReconciles(res, 2)
+        self.assertEqual((res.whole["confirm outcome"], res.whole["needs attention"]), (2, 0))
+        b = self.block(res, "draft-dana-wu.txt", 3, "Con Cat - Plumber")
+        self.assertIsNotNone(b)
+        self.assertIn("Interview Scheduled, 20 days", b)
+        self.assertIn("New candidate, 1 day", b)
+        self.assertEqual(self.bucket_of(res, "Con Cat"), 3)
+
+    def test_conflict_not_past_threshold_stays_in_needs_your_decision(self):
+        res = self.csv_run([row("Con Cat", status="New candidate", sdate="2026-11-29", score=""),
+                            row("Con Cat", status="Offer Sent", sdate="2026-11-28")])
+        self.assertReconciles(res, 2)
+        self.assertEqual((res.whole["needs attention"], res.whole["stuck"]), (2, 0))
+        self.assertEqual(self.bucket_of(res, "Con Cat"), 4)
+
+    def test_midweek_conflict_past_threshold_is_listed_once_with_both_rows_aged_to_midweek(self):
+        res = self.csv_run([row("Con Cat", status="Assessment Completed", sdate="2026-11-25"),
+                            row("Con Cat", status="Interview Requested", sdate="2026-11-27")])
+        mid = res.draft("draft-midweek-followup.txt")
+        self.assertEqual(mid.count("* Con Cat"), 1)
+        self.assertIn("Assessment Completed, 7 days", mid)
+        self.assertIn("Interview Requested, 5 days", mid)
+        self.assertIn("Next: Confirm the correct record.", mid)
 
 
 # ================================================================ empty and broken files
@@ -971,7 +1193,7 @@ class BigFiles(BaseCase):
         write_csv(p, rows)
         res = self.run_tool(p)
         self.assertReconciles(res, 10000)
-        self.assertEqual(res.whole["needs attention"], 10000)
+        self.assertEqual((res.whole["stuck"], res.whole["needs attention"]), (10000, 0))
 
 
 if __name__ == "__main__":

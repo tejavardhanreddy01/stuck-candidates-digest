@@ -29,6 +29,8 @@ STATUSES = {
     "interview scheduled": ("Interview Scheduled", NOBODY, 7),
     "rejected": ("Rejected", EXCLUDED, None),
 }
+RULE = {v[0]: v for v in STATUSES.values()}  # status name -> (name, waiting on, threshold)
+OWNER_RANK = {HIRING: 0, CANDIDATE: 1, NOBODY: 2}  # which section a conflict goes in when rows disagree
 OFFER_DECIDE_DAYS = 14
 STALE_FILE_DAYS = 7
 MIDWEEK_OFFSET_DAYS = 2
@@ -335,16 +337,54 @@ def add_flags(e, as_of):
         f.append("No assessment score on record. Please confirm assessment was done or not required for this job.")
 
 
-def classify(e, as_of):
-    """Return the one bucket this entry lives in."""
-    if e["conflict"] is None and e["status"] == "Rejected":
+def cannot_decide(e):
+    """True when we truly can't tell whether this is stuck: unknown status, or a date that is blank, unreadable or in the future."""
+    return e["status"] is None or e["age"] is None or e["age"] < 0
+
+
+def past_threshold(e):
+    if cannot_decide(e):
+        return False
+    threshold = RULE[e["status"]][2]
+    return threshold is not None and e["age"] >= threshold
+
+
+def classify(e):
+    """The one bucket a single (non-conflicting) entry lives in.
+
+    A data problem never hides a candidate who is past the threshold: they stay in the stuck or confirm list and the
+    problem is a note under them. Only "can't tell if they're stuck" and "has a data problem but isn't past the
+    threshold yet" go to needs attention.
+    """
+    if e["status"] == "Rejected":
         return "rejected"
-    if e["flags"]:
+    if cannot_decide(e):
         return "attention"
-    _, owner, threshold = next(v for v in STATUSES.values() if v[0] == e["status"])
-    if owner == NOBODY:
-        return "confirm" if e["age"] >= threshold else "not_yet"
-    return "stuck" if e["age"] >= threshold else "not_yet"
+    if past_threshold(e):
+        return "confirm" if RULE[e["status"]][1] == NOBODY else "stuck"
+    return "attention" if e["flags"] else "not_yet"
+
+
+def assign_buckets(entries):
+    """Set e["bucket"] on every entry. Rows that conflict are placed together, as one unit, so nobody is listed twice.
+
+    A conflicting group goes in the main lists if any of its rows is past its threshold (e["lead"] is that row, only
+    used to choose the section; the tool still never picks which record is right). Otherwise it needs a decision.
+    """
+    groups = {}
+    for e in entries:
+        if e["conflict"] is None:
+            e["lead"], e["bucket"] = None, classify(e)
+        else:
+            groups.setdefault(e["conflict"], []).append(e)
+    for mates in groups.values():
+        past = [m for m in mates if past_threshold(m)]
+        lead, bucket = None, "attention"
+        if past:
+            lead = min(past, key=lambda m: (OWNER_RANK[RULE[m["status"]][1]], -m["age"]))
+            bucket = "confirm" if RULE[lead["status"]][1] == NOBODY else "stuck"
+        for m in mates:
+            m["lead"], m["bucket"] = lead, bucket
 
 
 # ---------------------------------------------------------------- writing drafts
@@ -375,9 +415,14 @@ def row_note(e):
     return "; ".join(note)
 
 
+def note_lines(e):
+    """Data problems, as small notes under a candidate who is already listed with a reason, days and next action."""
+    return [f"    Note: {f}" for f in e["flags"]] + ([f"    Note: {row_note(e)}."] if len(e["rows"]) > 1 else [])
+
+
 def stuck_lines(e):
     st = e["status"]
-    _, owner, threshold = next(v for v in STATUSES.values() if v[0] == st)
+    _, owner, threshold = RULE[st]
     lines = [f"* {who(e)}", email_line(e["email"]),
              f"    Why: {st} for {plural(e['age'], 'day')} (since {e['date']:%Y-%m-%d}), waiting on the {owner.lower()}.",
              f"    Next: {NEXT_ACTION.get(st, '')}".rstrip()]
@@ -387,45 +432,83 @@ def stuck_lines(e):
         lines[3] = "    Next: Nudge the candidate to move forward."
         lines.append("    Suggested reminder to the candidate: " + REMINDER[st].format(
             first=first_name(e["name"]), job=e["job"] or "open"))
-    if len(e["rows"]) > 1:
-        lines.append(f"    Note: {row_note(e)}.")
-    return lines
+    return lines + note_lines(e)
 
 
 def confirm_lines(e):
     return [f"* {who(e)}", email_line(e["email"]),
             f"    Why: Interview Scheduled for {plural(e['age'], 'day')} (since {e['date']:%Y-%m-%d}). "
             "The file has no interview date, so it may have happened with no outcome recorded.",
-            "    Next: Confirm the interview outcome and update the status.",
-            ] + ([f"    Note: {row_note(e)}."] if len(e["rows"]) > 1 else [])
+            "    Next: Confirm the interview outcome and update the status."] + note_lines(e)
+
+
+def list_units(items):
+    """Group the entries so a candidate is listed once: conflicting rows form one unit, everything else is its own."""
+    units, by_conflict = [], {}
+    for e in items:
+        if e["conflict"] is None:
+            units.append([e])
+        elif e["conflict"] in by_conflict:
+            by_conflict[e["conflict"]].append(e)
+        else:
+            by_conflict[e["conflict"]] = [e]
+            units.append(by_conflict[e["conflict"]])
+    return units
+
+
+def unit_lead(unit):
+    """The row that decides which list a unit is in (itself, unless it is a group of conflicting rows)."""
+    return unit[0]["lead"] or unit[0]
+
+
+def conflict_row_line(m):
+    status = m["status_raw"] or "(blank)"
+    if m["age"] is not None and m["age"] >= 0:
+        when = f"{status}, {plural(m['age'], 'day')} (since {m['date']:%Y-%m-%d})"
+    else:
+        shown = m["date"].strftime("%Y-%m-%d") if m["date"] else m["date_raw"] or "(blank)"
+        when = f"{status}, status date {shown}, age unknown"
+    return f"      - row {', '.join(map(str, m['rows']))}: manager {m['row_manager'] or '(blank)'}; status {when}; " \
+           f"score {m['score'] or '(blank)'}"
+
+
+def conflict_lines(unit):
+    """Conflicting rows: both shown with status and age, neither picked. Past threshold: the next action is to confirm
+    the correct record and the conflict itself is the small note. Otherwise it needs a decision, so it is the reason."""
+    e = unit[0]
+    out = [f"* {e['name']} - {e['job']}: conflicting rows", email_line(next((m["email"] for m in unit if m["email"]), ""))]
+    past = [m for m in unit if past_threshold(m)]
+    if past:
+        out.append("    Why: Past its threshold on at least one row: " + "; ".join(
+            f"{m['status']} for {plural(m['age'], 'day')} (since {m['date']:%Y-%m-%d})" for m in past) + ".")
+        out += [conflict_row_line(m) for m in unit]
+        out += ["    Next: Confirm the correct record.", "    Note: " + e["flags"][0]]
+    else:
+        out.append("    Why: " + e["flags"][0])
+        out += [conflict_row_line(m) for m in unit]
+    for m in unit:  # any other problem on one of the rows, such as a score that contradicts its status
+        out += [f"    Note (row {', '.join(map(str, m['rows']))}): {f}" for f in m["flags"][1:]]
+    return out
+
+
+def unit_lines(unit):
+    if unit[0]["conflict"] is not None:
+        return conflict_lines(unit)
+    return confirm_lines(unit[0]) if unit[0]["bucket"] == "confirm" else stuck_lines(unit[0])
 
 
 def attention_lines(items):
-    units, seen = [], set()
-    for e in items:
-        if e["conflict"] is not None:
-            if e["conflict"] in seen:
-                continue
-            seen.add(e["conflict"])
-            mates = [x for x in items if x["conflict"] == e["conflict"]]
-            ages = [m["age"] for m in mates if m["age"] is not None and m["age"] >= 0]
-            units.append((max(ages) if ages else None, mates))
-        else:
-            units.append((e["age"] if e["age"] is not None and e["age"] >= 0 else None, [e]))
-    units.sort(key=lambda u: (u[0] is None, -(u[0] or 0)))  # longest wait first, no usable date last
+    units = []
+    for u in list_units(items):
+        ages = [m["age"] for m in u if m["age"] is not None and m["age"] >= 0]
+        units.append((max(ages) if ages else None, u))
+    units.sort(key=lambda t: (t[0] is None, -(t[0] or 0)))  # longest wait first, no usable date last
 
     out = []
     for _, group in units:
         e = group[0]
         if e["conflict"] is not None:
-            out.append(f"* {e['name']} - {e['job']}: conflicting rows")
-            out.append(email_line(next((m["email"] for m in group if m["email"]), "")))
-            out.append("    Why: " + e["flags"][0])
-            for m in group:
-                out.append(f"      - row {', '.join(map(str, m['rows']))}: manager {m['row_manager'] or '(blank)'}; "
-                           f"status {m['status_raw'] or '(blank)'}; "
-                           f"status date {m['date'].strftime('%Y-%m-%d') if m['date'] else m['date_raw'] or '(blank)'}; "
-                           f"score {m['score'] or '(blank)'}")
+            out += conflict_lines(group)
             continue
         out.append(f"* {who(e)} ({row_note(e)})")
         out.append(email_line(e["email"]))
@@ -472,9 +555,10 @@ def footer(as_of, stale, recon_lines):
 
 def manager_draft(manager, bs, as_of, stale, recon):
     unassigned = manager == ""
-    stuck = sorted(bs["stuck"], key=lambda e: -e["age"])
-    hiring = [e for e in stuck if next(v for v in STATUSES.values() if v[0] == e["status"])[1] == HIRING]
-    cand = [e for e in stuck if e not in hiring]
+    stuck = sorted(list_units(bs["stuck"]), key=lambda u: -unit_lead(u)["age"])
+    hiring = [u for u in stuck if RULE[unit_lead(u)["status"]][1] == HIRING]
+    cand = [u for u in stuck if RULE[unit_lead(u)["status"]][1] == CANDIDATE]
+    confirm = sorted(list_units(bs["confirm"]), key=lambda u: -unit_lead(u)["age"])
     out = []
     if unassigned:
         out += ["To: Office manager",
@@ -489,13 +573,12 @@ def manager_draft(manager, bs, as_of, stale, recon):
                 f"Here is your list from the scan on {as_of:%Y-%m-%d}. When you have a moment, "
                 "these are the candidates that could use a look."]
     out += section("1. Waiting on the hiring team (please look first, aim for within 48 hours)",
-                   [l for e in hiring for l in stuck_lines(e)], "Nothing here.")
+                   [l for u in hiring for l in unit_lines(u)], "Nothing here.")
     out += section("2. Waiting on the candidate (a gentle nudge helps)",
-                   [l for e in cand for l in stuck_lines(e)], "Nothing here.")
+                   [l for u in cand for l in unit_lines(u)], "Nothing here.")
     out += section("3. Interviews to confirm (scheduled a week or more ago)",
-                   [l for e in sorted(bs["confirm"], key=lambda e: -e["age"]) for l in confirm_lines(e)],
-                   "Nothing here.")
-    out += section("4. Needs your decision (something in the data doesn't add up, longest waiting first)",
+                   [l for u in confirm for l in unit_lines(u)], "Nothing here.")
+    out += section("4. Needs your decision (we can't tell yet whether they're stuck, longest waiting first)",
                    attention_lines(bs["attention"]), "Nothing here.")
     out += ["", "Thank you!"]
     out += footer(as_of, stale, [recon])
@@ -510,27 +593,43 @@ def midweek_draft(by_mgr, as_of, stale):
         if manager == "":
             continue
         items = []
-        for e in bs["stuck"] + bs["not_yet"]:
-            _, owner, thr = next(v for v in STATUSES.values() if v[0] == e["status"])
-            if owner != HIRING:
+        # Hiring-team items already past their threshold, then those crossing it by midweek. Data problems do not
+        # matter here (they are a note), but a row we can't date or don't know the status of can't be judged.
+        for u in list_units(bs["stuck"]) + [[e] for e in bs["not_yet"]] + list_units(bs["attention"]):
+            rows = [m for m in u if not cannot_decide(m) and RULE[m["status"]][1] == HIRING
+                    and m["age"] + MIDWEEK_OFFSET_DAYS >= RULE[m["status"]][2]]
+            if not rows:
                 continue
-            if e["age"] >= thr:
-                items.append((0, e, ""))
-            elif e["age"] + MIDWEEK_OFFSET_DAYS >= thr:
-                items.append((1, e, f" (reaches the {thr}-day mark by then)"))
+            lead = max(rows, key=lambda m: m["age"])
+            thr = RULE[lead["status"]][2]
+            if lead["age"] >= thr:
+                items.append((0, u, "", lead["age"]))
+            else:
+                items.append((1, u, f" (reaches the {thr}-day mark by then)", lead["age"]))
         if not items:
             continue
-        shown += len(items)
-        items.sort(key=lambda t: (t[0], -t[1]["age"]))
+        shown += sum(len(u) for _, u, _, _ in items)
+        items.sort(key=lambda t: (t[0], -t[3]))
         b = [f"To: {manager}", f"Subject: Quick midweek check-in ({wed:%Y-%m-%d})", "",
              f"Hi {first_name(manager)},", "",
              f"A friendly note from {scan_day}'s scan, ignore if already handled. "
              "These are still waiting on a first look or a reply:", ""]
-        for _, e, why in items:
+        for _, u, why, _ in items:
+            e = u[0]
+            if e["conflict"] is not None:
+                rows = "; ".join(f"{m['status_raw'] or '(blank)'}, "
+                                 + (plural(m["age"] + MIDWEEK_OFFSET_DAYS, "day") if m["age"] is not None and m["age"] >= 0
+                                    else "age unknown") for m in u)
+                b.append(f"* {e['name']} - {e['job']}: conflicting rows ({rows}) as of {wed:%Y-%m-%d}{why}.")
+                b.append(email_line(next((m["email"] for m in u if m["email"]), "")))
+                b.append("    Next: Confirm the correct record.")
+                b.append("    Note: " + e["flags"][0])
+                continue
             days = e["age"] + MIDWEEK_OFFSET_DAYS
             b.append(f"* {who(e)}: {e['status']}, {plural(days, 'day')} as of {wed:%Y-%m-%d}{why}.")
             b.append(email_line(e["email"]))
             b.append(f"    Next: {NEXT_ACTION[e['status']]}")
+            b += note_lines(e)
         b += ["", "Thank you!"]
         blocks.append("\n".join(b))
     body = ("\n\n" + "-" * 60 + "\n\n").join(blocks) if blocks else "No hiring-team items need a midweek nudge."
@@ -538,8 +637,9 @@ def midweek_draft(by_mgr, as_of, stale):
             f"Midweek follow-ups from the {as_of:%Y-%m-%d} scan (no rescan). Each message above is separate, "
             "one per hiring manager.",
             f"Ages are counted to {wed:%Y-%m-%d} (scan date plus {MIDWEEK_OFFSET_DAYS} days).",
-            f"{plural(shown, 'application')} listed: hiring-team items already past their threshold, plus those "
-            f"crossing it by {wed:%Y-%m-%d}. Unassigned applications are on the Unassigned list instead."]
+            f"{plural(shown, 'application')} listed: hiring-team items already past their threshold plus those crossing it "
+            f"by {wed:%Y-%m-%d}, including ones with a data problem (shown as a small note). "
+            "Unassigned applications are on the Unassigned list instead."]
     if stale:
         tail += ["", stale]
     return body + "\n" + "\n".join(tail) + "\n"
@@ -562,11 +662,12 @@ def run(path, as_of, out_dir):
         stale = (f"Warning: the newest status date in this file is {max(valid_dates):%Y-%m-%d}, more than "
                  f"{STALE_FILE_DAYS} days before the scan date. This may be an old export.")
 
+    assign_buckets(entries)
     by_mgr = {}
     for e in entries:
         key = e["manager"]
         by_mgr.setdefault(key, {"stuck": [], "confirm": [], "attention": [], "not_yet": [], "rejected": []})
-        by_mgr[key][classify(e, as_of)].append(e)
+        by_mgr[key][e["bucket"]].append(e)
 
     total = {k: [] for k in ("stuck", "confirm", "attention", "not_yet", "rejected")}
     for bs in by_mgr.values():

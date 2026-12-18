@@ -12,6 +12,11 @@ Here is your list from the scan on 2026-11-30. When you have a moment, these are
     Why: Send Assessment for 18 days (since 2026-11-12), waiting on the hiring team.
     Next: Send the assessment to the candidate.
     Note: appeared 2 times in the file (rows 5, 47).
+* Rosa Lopez - HVAC Technician
+    Email: rosa.lopez@example.com
+    Why: Assessment Completed for 18 days (since 2026-11-12), waiting on the hiring team.
+    Next: Review the assessment and reply to the candidate.
+    Note: Assessment Completed with no score. Please confirm the score, review is waiting on it.
 * Hana Lopez - HVAC Technician
     Email: hana.lopez@example.com
     Why: Send Assessment for 5 days (since 2026-11-25), waiting on the hiring team.
@@ -23,6 +28,12 @@ Here is your list from the scan on 2026-11-30. When you have a moment, these are
 
 2. Waiting on the candidate (a gentle nudge helps)
 --------------------------------------------------
+* Kai Brown - Plumber
+    Email: kai.brown@example.com
+    Why: Interview Requested for 19 days (since 2026-11-11), waiting on the candidate.
+    Next: Nudge the candidate to move forward.
+    Suggested reminder to the candidate: Hi Kai, just checking in. We'd still love to talk with you about the Plumber role. Could you book a time for your interview when you get a chance?
+    Note: No assessment score on record. Please confirm assessment was done or not required for this job.
 * Lena Lee - Plumber
     Email: lena.lee@example.com
     Why: Interview Requested for 15 days (since 2026-11-15), waiting on the candidate.
@@ -31,28 +42,22 @@ Here is your list from the scan on 2026-11-30. When you have a moment, these are
 
 3. Interviews to confirm (scheduled a week or more ago)
 -------------------------------------------------------
-Nothing here.
-
-4. Needs your decision (something in the data doesn't add up, longest waiting first)
-------------------------------------------------------------------------------------
-* Kai Brown - Plumber (row 13)
-    Email: kai.brown@example.com
-    Why: No assessment score on record. Please confirm assessment was done or not required for this job.
-    Status: Interview Requested since 2026-11-11 (19 days)
-* Rosa Lopez - HVAC Technician (row 7)
-    Email: rosa.lopez@example.com
-    Why: Assessment Completed with no score. Please confirm the score, review is waiting on it.
-    Status: Assessment Completed since 2026-11-12 (18 days)
 * Rosa Lopez - Plumber: conflicting rows
     Email: rosa.lopez@example.com
-    Why: Conflicting rows for the same candidate and job. Both are shown, neither is picked. Please tell us which one is right.
-      - row 6: manager Mike Torres; status Interview Scheduled; status date 2026-11-17; score 85
-      - row 48: manager Mike Torres; status New candidate; status date 2026-11-28; score (blank)
+    Why: Past its threshold on at least one row: Interview Scheduled for 13 days (since 2026-11-17).
+      - row 6: manager Mike Torres; status Interview Scheduled, 13 days (since 2026-11-17); score 85
+      - row 48: manager Mike Torres; status New candidate, 2 days (since 2026-11-28); score (blank)
+    Next: Confirm the correct record.
+    Note: Conflicting rows for the same candidate and job. Both are shown, neither is picked. Please tell us which one is right.
+
+4. Needs your decision (we can't tell yet whether they're stuck, longest waiting first)
+---------------------------------------------------------------------------------------
 * Tara Reyes - HVAC Technician: conflicting rows
     Email: tara.reyes@example.com
     Why: Conflicting rows for the same candidate and job. Both are shown, neither is picked. Please tell us which one is right.
-      - row 24: manager Mike Torres; status New candidate; status date 2026-11-30; score 85
-      - row 25: manager Mike Torres; status Offer Sent; status date 2026-11-24; score 85
+      - row 24: manager Mike Torres; status New candidate, 0 days (since 2026-11-30); score 85
+      - row 25: manager Mike Torres; status Offer Sent, 6 days (since 2026-11-24); score 85
+    Note (row 24): Marked New candidate but has a score of 85. Either the score is a mistake or the status was never updated. Please confirm the status.
 * Lena Lee - HVAC Technician (row 3)
     Email: lena.lee@example.com
     Why: No status date, so we can't tell how long this has been waiting. Please confirm where they are.
@@ -65,7 +70,7 @@ Thank you!
 
 --- internal check, do not send below this line ---
 
-Reconciliation (Mike Torres): 16 applications = 4 stuck + 0 confirm outcome + 8 needs attention + 1 not yet stuck + 3 rejected.
+Reconciliation (Mike Torres): 16 applications = 6 stuck + 2 confirm outcome + 4 needs attention + 1 not yet stuck + 3 rejected.
 
 Who each status is waiting on:
   Assessment Completed: Hiring team (stuck at 2+ days)
